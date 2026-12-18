@@ -148,11 +148,11 @@ jobs:
           """
           data = json.loads(lzma.decompress(base64.b64decode("".join(b64.split()))).decode("utf-8"))
           for rel, content in data.items():
+              if rel.startswith(".github/workflows/"): continue
               p = pathlib.Path(rel)
               p.parent.mkdir(parents=True, exist_ok=True)
               p.write_text(content, encoding="utf-8")
           PY
-          rm -f .github/workflows/bootstrap.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
