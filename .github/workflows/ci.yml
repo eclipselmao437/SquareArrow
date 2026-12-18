@@ -1,0 +1,226 @@
+name: SquareArrow CI
+
+# WARNING: Never rename this workflow file.
+# versionCode = github.run_number + 100 depends on this workflow's stable run counter.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  g1-static:
+    name: G1 Static (Compile, Lint, Detekt)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+          cache-provider: basic
+
+      - name: Run Compile, Android Lint, and Detekt
+        id: g1
+        run: |
+          set -o pipefail
+          gradle :detector:compileKotlin :app:compileDebugKotlin :testboard:compileDebugKotlin :app:lintDebug detekt --stacktrace 2>&1 | tee g1.log
+
+      - name: Build failure report
+        if: failure()
+        run: |
+          {
+            echo "# Failure Report — G1 Static"
+            echo ""
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Run:** #${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "## Tail of Gradle Output"
+            echo '```text'
+            tail -n 200 g1.log || true
+            echo '```'
+          } > failure-report.md
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-report-g1
+          path: failure-report.md
+          if-no-files-found: ignore
+
+  g2-unit:
+    name: G2 Unit Tests
+    needs: [g1-static]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+          cache-provider: basic
+
+      - name: Run Unit Tests
+        run: |
+          set -o pipefail
+          gradle :detector:test :app:testDebugUnitTest --stacktrace 2>&1 | tee g2.log
+
+      - name: Build failure report
+        if: failure()
+        run: |
+          {
+            echo "# Failure Report — G2 Unit Tests"
+            echo ""
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Run:** #${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "## Tail of Gradle Output"
+            echo '```text'
+            tail -n 200 g2.log || true
+            echo '```'
+          } > failure-report.md
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-report-g2
+          path: failure-report.md
+          if-no-files-found: ignore
+
+  g8-release:
+    name: G8 Sign, Verify & Publish Release
+    needs: [g2-unit]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+          cache-provider: basic
+
+      - name: Verify signing secrets and decode keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for var in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!var:-}" ]; then
+              echo "ERROR: Required GitHub Secret $var is missing. Refusing to fall back to debug signing." >&2
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "${RUNNER_TEMP}/release.jks"
+          chmod 600 "${RUNNER_TEMP}/release.jks"
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --stacktrace 2>&1 | tee g8.log
+
+      - name: Verify APK signature SHA-256 with apksigner
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Signed release APK not found at $APK_PATH" >&2
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner not found in Android SDK build-tools." >&2
+            exit 1
+          fi
+          EXPECTED="$(tr -d ':\r\n ' < config/signing/expected-sha256.txt | tr '[:lower:]' '[:upper:]')"
+          if [ "$EXPECTED" = "REPLACE_WITH_YOUR_UPPERCASE_SHA256_WITHOUT_COLONS" ] || [ -z "$EXPECTED" ]; then
+            echo "ERROR: config/signing/expected-sha256.txt has not been populated with your keystore SHA-256 fingerprint." >&2
+            exit 1
+          fi
+          ACTUAL="$("$APKSIGNER" verify --print-certs "$APK_PATH" | grep -i 'Signer #1 certificate SHA-256 digest:' | awk '{print toupper($NF)}')"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "ERROR: APK certificate SHA-256 mismatch! Expected $EXPECTED but got $ACTUAL" >&2
+            exit 1
+          fi
+          echo "Verified APK SHA-256 matches committed fingerprint."
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.jks"
+
+      - name: Publish signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 100))
+          TAG="v0.1.${VERSION_CODE}"
+          APK_OUT="SquareArrow-${TAG}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK_OUT"
+          gh release create "$TAG" "$APK_OUT" \
+            --title "SquareArrow ${TAG} (M0)" \
+            --notes "Signed M0 release build (versionCode ${VERSION_CODE}). Verified by G1 Static, G2 Unit, and G8 apksigner SHA-256 check."
+
+      - name: Build failure report
+        if: failure()
+        run: |
+          {
+            echo "# Failure Report — G8 Release"
+            echo ""
+            echo "- **Commit:** \`${GITHUB_SHA}\`"
+            echo "- **Run:** #${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "## Tail of Release Output"
+            echo '```text'
+            tail -n 200 g8.log 2>/dev/null || echo "Failure occurred before or after Gradle build (check secrets or expected-sha256.txt)."
+            echo '```'
+          } > failure-report.md
+
+      - name: Upload failure report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failure-report-g8
+          path: failure-report.md
+          if-no-files-found: ignore
