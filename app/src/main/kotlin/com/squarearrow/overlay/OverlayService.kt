@@ -86,37 +86,7 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                DiagnosticLog.i(TAG, "Stop requested")
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_MOVE_PILL -> {
-                pillView?.moveMode = true
-                DiagnosticLog.i(TAG, "Move pill mode enabled")
-                return START_STICKY
-            }
-            ACTION_UPDATE_SETTINGS -> {
-                val settings = settingsStore.load()
-                dispatchGesture(GestureEvent.SetTouchToClear(settings.touchToClearEnabled))
-                applyBoardBounds(
-                    left = settings.boardLeft,
-                    top = settings.boardTop,
-                    size = settings.boardSize,
-                )
-                return START_STICKY
-            }
-            ACTION_SET_BOARD_BOUNDS -> {
-                val left = intent.getFloatExtra(EXTRA_BOARD_LEFT, 0f)
-                val top = intent.getFloatExtra(EXTRA_BOARD_TOP, 240f)
-                val size = intent.getFloatExtra(EXTRA_BOARD_SIZE, 0f)
-                if (size > 0f) {
-                    applyBoardBounds(left, top, size)
-                }
-                return START_STICKY
-            }
-        }
+        handleControlAction(intent)?.let { return it }
 
         if (!Settings.canDrawOverlays(this)) {
             DiagnosticLog.i(TAG, "Overlay permission missing — stopping service")
@@ -137,6 +107,39 @@ class OverlayService : Service() {
         mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
         return START_STICKY
+    }
+
+    private fun handleControlAction(intent: Intent?): Int? = when (intent?.action) {
+        ACTION_STOP -> {
+            DiagnosticLog.i(TAG, "Stop requested")
+            stopSelf()
+            START_NOT_STICKY
+        }
+        ACTION_MOVE_PILL -> {
+            pillView?.moveMode = true
+            DiagnosticLog.i(TAG, "Move pill mode enabled")
+            START_STICKY
+        }
+        ACTION_UPDATE_SETTINGS -> {
+            val settings = settingsStore.load()
+            dispatchGesture(GestureEvent.SetTouchToClear(settings.touchToClearEnabled))
+            applyBoardBounds(
+                left = settings.boardLeft,
+                top = settings.boardTop,
+                size = settings.boardSize,
+            )
+            START_STICKY
+        }
+        ACTION_SET_BOARD_BOUNDS -> {
+            val left = intent.getFloatExtra(EXTRA_BOARD_LEFT, 0f)
+            val top = intent.getFloatExtra(EXTRA_BOARD_TOP, 240f)
+            val size = intent.getFloatExtra(EXTRA_BOARD_SIZE, 0f)
+            if (size > 0f) {
+                applyBoardBounds(left, top, size)
+            }
+            START_STICKY
+        }
+        else -> null
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
