@@ -98,7 +98,9 @@ data class BoardGeometry(
     val cellSize: Float get() = size / 8f
 
     fun localPointToSquare(localX: Float, localY: Float): Square? {
-        if (localX < 0f || localY < 0f || localX >= size || localY >= size) {
+        val insideX = localX >= 0f && localX < size
+        val insideY = localY >= 0f && localY < size
+        if (!insideX || !insideY) {
             return null
         }
         val file = (localX / cellSize).toInt().coerceIn(0, 7)
