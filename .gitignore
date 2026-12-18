@@ -1,0 +1,16 @@
+.gradle/
+build/
+**/build/
+local.properties
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+.idea/
+*.iml
+.DS_Store
+g1.log
+g2.log
+g8.log
+failure-report.md

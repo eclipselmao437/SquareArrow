@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SquareArrow</string>
+    <string name="overlay_permission_reason">SquareArrow needs "Display over other apps" so it can draw arrows on top of your chessboard.</string>
+    <string name="restricted_settings_hint">On Android 13+, if the switch is greyed out, open App info → top-right menu (⋮) → Allow restricted settings, then come back.</string>
+    <string name="notifications_denied_note">Notifications are off. You can still move the pill or stop the overlay from inside SquareArrow.</string>
+    <string name="status_ready">Overlay active</string>
+    <string name="status_idle">Overlay stopped</string>
+    <string name="gesture_check_title">Gesture check (5 arrows)</string>
+    <string name="gesture_check_instructions">Hold the pill with one finger, then drag 5 arrows on the board below with a second finger.</string>
+    <string name="btn_skip_gesture_check">Skip check</string>
+    <string name="btn_manual_calibrate">Manual calibration</string>
+    <string name="btn_start_overlay">Start overlay</string>
+    <string name="btn_stop_overlay">Stop overlay</string>
+    <string name="btn_move_pill">Move pill</string>
+    <string name="btn_open_app_info">Open App info</string>
+    <string name="btn_share_log">Share diagnostic log</string>
+    <string name="switch_touch_to_clear">Tap board to clear arrows</string>
+    <string name="calibration_instructions">Drag the corners or box to match your chessboard, then tap Save.</string>
+    <string name="btn_save_calibration">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="notif_channel_name">SquareArrow Overlay</string>
+    <string name="notif_title">SquareArrow is active</string>
+    <string name="notif_text">Hold the pill and drag with a second finger to draw arrows.</string>
+    <string name="notif_action_move_pill">Move pill</string>
+    <string name="notif_action_stop">Stop</string>
+</resources>
