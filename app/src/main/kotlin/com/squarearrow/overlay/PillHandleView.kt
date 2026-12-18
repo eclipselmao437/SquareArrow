@@ -66,33 +66,32 @@ class PillHandleView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
-            onOutsideTouch()
-            return false
+        return when {
+            event.actionMasked == MotionEvent.ACTION_OUTSIDE -> {
+                onOutsideTouch()
+                false
+            }
+            moveMode -> handleMoveTouch(event)
+            else -> handleHoldTouch(event)
         }
+    }
 
-        if (moveMode) {
-            return handleMoveTouch(event)
-        }
-
+    private fun handleHoldTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isPressedState = true
                 invalidate()
                 onPillHoldChanged(true)
-                return true
             }
             MotionEvent.ACTION_UP -> {
                 isPressedState = false
                 invalidate()
                 onPillHoldChanged(false)
-                return true
             }
             MotionEvent.ACTION_CANCEL -> {
                 isPressedState = false
                 invalidate()
                 onPillCancel()
-                return true
             }
         }
         return true
