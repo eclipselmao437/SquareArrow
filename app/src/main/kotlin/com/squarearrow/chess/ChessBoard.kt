@@ -101,7 +101,6 @@ class ChessBoard {
 
     fun canUndo(): Boolean = history.isNotEmpty()
 
-    fun moveCount(): Int = history.size
 
     fun undoMove(): Boolean {
         val snap = history.removeLastOrNull() ?: return false
@@ -147,9 +146,10 @@ class ChessBoard {
         for (rank in 0..7) {
             for (file in 0..7) {
                 val sq = Square(file, rank)
-                val piece = pieceAt(sq) ?: continue
-                if (piece.color != forColor) continue
-                generatePieceMoves(sq, piece, pseudo)
+                val piece = pieceAt(sq)
+                if (piece != null && piece.color == forColor) {
+                    generatePieceMoves(sq, piece, pseudo)
+                }
             }
         }
         return pseudo.filter { move ->
@@ -213,30 +213,25 @@ class ChessBoard {
             val p = sq?.let { pieceAt(it) }
             if (p != null && p.color == attacker && p.type == PieceType.KING) return true
         }
-        return isAttackedAlongRays(target, attacker, ORTHO_DIRS, PieceType.ROOK) ||
-            isAttackedAlongRays(target, attacker, DIAG_DIRS, PieceType.BISHOP)
+        return ORTHO_DIRS.any { isAttackedOnRay(target, attacker, it, PieceType.ROOK) } ||
+            DIAG_DIRS.any { isAttackedOnRay(target, attacker, it, PieceType.BISHOP) }
     }
 
-    private fun isAttackedAlongRays(
+    private fun isAttackedOnRay(
         target: Square,
         attacker: PieceColor,
-        dirs: Array<IntArray>,
+        dir: IntArray,
         primaryType: PieceType,
     ): Boolean {
-        for (d in dirs) {
-            var f = target.file + d[0]
-            var r = target.rank + d[1]
-            while (f in 0..7 && r in 0..7) {
-                val p = squares[r * 8 + f]
-                if (p != null) {
-                    if (p.color == attacker && (p.type == primaryType || p.type == PieceType.QUEEN)) {
-                        return true
-                    }
-                    break
-                }
-                f += d[0]
-                r += d[1]
+        var f = target.file + dir[0]
+        var r = target.rank + dir[1]
+        while (f in 0..7 && r in 0..7) {
+            val p = squares[r * 8 + f]
+            if (p != null) {
+                return p.color == attacker && (p.type == primaryType || p.type == PieceType.QUEEN)
             }
+            f += dir[0]
+            r += dir[1]
         }
         return false
     }
@@ -262,21 +257,6 @@ class ChessBoard {
             setPiece(Square(0, r), null)
         }
 
-        updateCastlingRights(move, moving)
-        enPassantTarget = if (moving.type == PieceType.PAWN && abs(move.to.rank - move.from.rank) == 2) {
-            Square(move.from.file, (move.from.rank + move.to.rank) / 2)
-        } else {
-            null
-        }
-        halfMoveClock = if (moving.type == PieceType.PAWN || captured != null || move.isEnPassant) {
-            0
-        } else {
-            halfMoveClock + 1
-        }
-        turn = turn.opposite()
-    }
-
-    private fun updateCastlingRights(move: ChessMove, moving: ChessPiece) {
         if (moving.type == PieceType.KING) {
             if (moving.color == PieceColor.WHITE) {
                 castleWK = false
@@ -290,17 +270,28 @@ class ChessBoard {
         if (move.from == Square(7, 7) || move.to == Square(7, 7)) castleWK = false
         if (move.from == Square(0, 0) || move.to == Square(0, 0)) castleBQ = false
         if (move.from == Square(7, 0) || move.to == Square(7, 0)) castleBK = false
+        enPassantTarget = if (moving.type == PieceType.PAWN && abs(move.to.rank - move.from.rank) == 2) {
+            Square(move.from.file, (move.from.rank + move.to.rank) / 2)
+        } else {
+            null
+        }
+        halfMoveClock = if (moving.type == PieceType.PAWN || captured != null || move.isEnPassant) {
+            0
+        } else {
+            halfMoveClock + 1
+        }
+        turn = turn.opposite()
     }
 
     private fun generatePieceMoves(from: Square, piece: ChessPiece, out: MutableList<ChessMove>) {
         when (piece.type) {
             PieceType.PAWN -> generatePawnMoves(from, piece.color, out)
             PieceType.KNIGHT -> generateStepMoves(from, piece.color, KNIGHT_DELTAS, out)
-            PieceType.BISHOP -> generateRayMoves(from, piece.color, DIAG_DIRS, out)
-            PieceType.ROOK -> generateRayMoves(from, piece.color, ORTHO_DIRS, out)
+            PieceType.BISHOP -> DIAG_DIRS.forEach { traceRay(from, piece.color, it, out) }
+            PieceType.ROOK -> ORTHO_DIRS.forEach { traceRay(from, piece.color, it, out) }
             PieceType.QUEEN -> {
-                generateRayMoves(from, piece.color, ORTHO_DIRS, out)
-                generateRayMoves(from, piece.color, DIAG_DIRS, out)
+                ORTHO_DIRS.forEach { traceRay(from, piece.color, it, out) }
+                DIAG_DIRS.forEach { traceRay(from, piece.color, it, out) }
             }
             PieceType.KING -> {
                 generateStepMoves(from, piece.color, KING_DELTAS, out)
@@ -313,10 +304,18 @@ class ChessBoard {
         val dir = if (color == PieceColor.WHITE) -1 else 1
         val startRank = if (color == PieceColor.WHITE) 6 else 1
         val promoRank = if (color == PieceColor.WHITE) 0 else 7
+        val pushTarget: (Square) -> Unit = { to ->
+            if (to.rank == promoRank) {
+                out.add(ChessMove(from, to, promotion = PieceType.QUEEN))
+                out.add(ChessMove(from, to, promotion = PieceType.KNIGHT))
+            } else {
+                out.add(ChessMove(from, to))
+            }
+        }
 
         val oneStep = Square.fromOrNull(from.file, from.rank + dir)
         if (oneStep != null && pieceAt(oneStep) == null) {
-            addPawnMove(from, oneStep, promoRank, out)
+            pushTarget(oneStep)
             if (from.rank == startRank) {
                 val twoStep = Square.fromOrNull(from.file, from.rank + 2 * dir)
                 if (twoStep != null && pieceAt(twoStep) == null) {
@@ -328,19 +327,10 @@ class ChessBoard {
             val diag = Square.fromOrNull(from.file + df, from.rank + dir) ?: continue
             val target = pieceAt(diag)
             if (target != null && target.color != color) {
-                addPawnMove(from, diag, promoRank, out)
+                pushTarget(diag)
             } else if (diag == enPassantTarget) {
                 out.add(ChessMove(from, diag, isEnPassant = true))
             }
-        }
-    }
-
-    private fun addPawnMove(from: Square, to: Square, promoRank: Int, out: MutableList<ChessMove>) {
-        if (to.rank == promoRank) {
-            out.add(ChessMove(from, to, promotion = PieceType.QUEEN))
-            out.add(ChessMove(from, to, promotion = PieceType.KNIGHT))
-        } else {
-            out.add(ChessMove(from, to))
         }
     }
 
@@ -359,27 +349,24 @@ class ChessBoard {
         }
     }
 
-    private fun generateRayMoves(
+    private fun traceRay(
         from: Square,
         color: PieceColor,
-        dirs: Array<IntArray>,
+        dir: IntArray,
         out: MutableList<ChessMove>,
     ) {
-        for (d in dirs) {
-            var f = from.file + d[0]
-            var r = from.rank + d[1]
-            while (f in 0..7 && r in 0..7) {
-                val to = Square(f, r)
-                val occupant = pieceAt(to)
-                if (occupant == null) {
-                    out.add(ChessMove(from, to))
-                } else {
-                    if (occupant.color != color) out.add(ChessMove(from, to))
-                    break
-                }
-                f += d[0]
-                r += d[1]
+        var f = from.file + dir[0]
+        var r = from.rank + dir[1]
+        while (f in 0..7 && r in 0..7) {
+            val to = Square(f, r)
+            val occupant = pieceAt(to)
+            if (occupant != null) {
+                if (occupant.color != color) out.add(ChessMove(from, to))
+                return
             }
+            out.add(ChessMove(from, to))
+            f += dir[0]
+            r += dir[1]
         }
     }
 
@@ -390,23 +377,11 @@ class ChessBoard {
         val canK = if (color == PieceColor.WHITE) castleWK else castleBK
         val canQ = if (color == PieceColor.WHITE) castleWQ else castleBQ
 
-        if (canK &&
-            pieceAt(Square(5, rank)) == null &&
-            pieceAt(Square(6, rank)) == null &&
-            !isSquareAttackedBy(Square(5, rank), opp) &&
-            !isSquareAttackedBy(Square(6, rank), opp)
-        ) {
-            out.add(ChessMove(from, Square(6, rank), isCastleKingSide = true))
-        }
-        if (canQ &&
-            pieceAt(Square(1, rank)) == null &&
-            pieceAt(Square(2, rank)) == null &&
-            pieceAt(Square(3, rank)) == null &&
-            !isSquareAttackedBy(Square(3, rank), opp) &&
-            !isSquareAttackedBy(Square(2, rank), opp)
-        ) {
-            out.add(ChessMove(from, Square(2, rank), isCastleQueenSide = true))
-        }
+        val kingSideClear = listOf(5, 6).all { pieceAt(Square(it, rank)) == null && !isSquareAttackedBy(Square(it, rank), opp) }
+        if (canK && kingSideClear) { out.add(ChessMove(from, Square(6, rank), isCastleKingSide = true)) }
+        val queenSideEmpty = listOf(1, 2, 3).all { pieceAt(Square(it, rank)) == null }
+        val queenSideSafe = listOf(2, 3).all { !isSquareAttackedBy(Square(it, rank), opp) }
+        if (canQ && queenSideEmpty && queenSideSafe) { out.add(ChessMove(from, Square(2, rank), isCastleQueenSide = true)) }
     }
 
     private fun hasInsufficientMaterial(): Boolean {
