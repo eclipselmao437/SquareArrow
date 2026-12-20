@@ -21,7 +21,7 @@ class PillHandleView(
     context: Context,
     private val onPillHoldChanged: (isDown: Boolean) -> Unit,
     private val onPillQuickTap: () -> Unit,
-    private val onPillDoubleTap: () -> Unit,
+    private val onPillDoubleTap: () -> Unit = {},
     private val onPillCancel: () -> Unit,
     private val onOutsideTouch: () -> Unit,
     private val onPillDragDelta: (dx: Float, dy: Float, finished: Boolean) -> Unit,
