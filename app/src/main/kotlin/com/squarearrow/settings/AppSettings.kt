@@ -1,14 +1,61 @@
 package com.squarearrow.settings
 
 enum class ArrowColorPreset(val key: String, val label: String, val argb: Int) {
-    AMBER("AMBER", "Gold", 0xE0F59E0B.toInt()),
-    EMERALD("EMERALD", "Emerald", 0xE022C55E.toInt()),
-    CYAN("CYAN", "Cyan", 0xE038BDF8.toInt()),
-    CRIMSON("CRIMSON", "Crimson", 0xE0EF4444.toInt());
+    AMBER("AMBER", "Gold", 0xE6F59E0B.toInt()),
+    EMERALD("EMERALD", "Emerald", 0xE622C55E.toInt()),
+    CYAN("CYAN", "Cyan", 0xE638BDF8.toInt()),
+    CRIMSON("CRIMSON", "Crimson", 0xE6EF4444.toInt());
 
     companion object {
         fun fromKey(key: String?): ArrowColorPreset =
             entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: AMBER
+    }
+}
+
+enum class BoardThemePreset(
+    val key: String,
+    val label: String,
+    val lightColor: Int,
+    val darkColor: Int,
+    val textureTint: Int,
+    val borderColor: Int,
+) {
+    EMERALD(
+        key = "EMERALD",
+        label = "Tournament",
+        lightColor = 0xFFEAEFE6.toInt(),
+        darkColor = 0xFF4C7D5A.toInt(),
+        textureTint = 0x16000000,
+        borderColor = 0xFF22C55E.toInt(),
+    ),
+    WALNUT(
+        key = "WALNUT",
+        label = "Royal Wood",
+        lightColor = 0xFFDFC39B.toInt(),
+        darkColor = 0xFF8B5A3C.toInt(),
+        textureTint = 0x223E200B,
+        borderColor = 0xFFF59E0B.toInt(),
+    ),
+    CYBER(
+        key = "CYBER",
+        label = "Cyber Neon",
+        lightColor = 0xFF1F2D3D.toInt(),
+        darkColor = 0xFF0E1621.toInt(),
+        textureTint = 0x2638BDF8,
+        borderColor = 0xFF38BDF8.toInt(),
+    ),
+    OBSIDIAN(
+        key = "OBSIDIAN",
+        label = "Obsidian Gold",
+        lightColor = 0xFF3A3F4B.toInt(),
+        darkColor = 0xFF1B1F27.toInt(),
+        textureTint = 0x24F59E0B,
+        borderColor = 0xFFFBBF24.toInt(),
+    );
+
+    companion object {
+        fun fromKey(key: String?): BoardThemePreset =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: EMERALD
     }
 }
 
@@ -28,6 +75,7 @@ data class AppSettings(
     val longPressBoardEnabled: Boolean = true,
     val longPressDelayMs: Int = DEFAULT_LONG_PRESS_MS,
     val arrowColorKey: String = ArrowColorPreset.AMBER.key,
+    val boardThemeKey: String = BoardThemePreset.EMERALD.key,
 ) {
     val hasManualBoard: Boolean
         get() = boardSize > 0f
@@ -35,8 +83,11 @@ data class AppSettings(
     val arrowColorPreset: ArrowColorPreset
         get() = ArrowColorPreset.fromKey(arrowColorKey)
 
+    val boardThemePreset: BoardThemePreset
+        get() = BoardThemePreset.fromKey(boardThemeKey)
+
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
         const val MIN_LONG_PRESS_MS = 50
         const val MAX_LONG_PRESS_MS = 5000
         const val DEFAULT_LONG_PRESS_MS = 350
@@ -56,6 +107,7 @@ data class AppSettings(
         const val KEY_LONG_PRESS_BOARD_ENABLED = "long_press_board_enabled"
         const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
         const val KEY_ARROW_COLOR_KEY = "arrow_color_key"
+        const val KEY_BOARD_THEME_KEY = "board_theme_key"
     }
 }
 
@@ -83,6 +135,7 @@ object SettingsMigration {
             ?: AppSettings.DEFAULT_LONG_PRESS_MS
         val delayMs = rawDelay.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS)
         val colorKey = ArrowColorPreset.fromKey(raw[AppSettings.KEY_ARROW_COLOR_KEY] as? String).key
+        val themeKey = BoardThemePreset.fromKey(raw[AppSettings.KEY_BOARD_THEME_KEY] as? String).key
 
         val targetVersion = maxOf(version, AppSettings.CURRENT_SCHEMA_VERSION)
         return AppSettings(
@@ -101,6 +154,7 @@ object SettingsMigration {
             longPressBoardEnabled = longPressBoard,
             longPressDelayMs = delayMs,
             arrowColorKey = colorKey,
+            boardThemeKey = themeKey,
         )
     }
 
@@ -120,6 +174,7 @@ object SettingsMigration {
         AppSettings.KEY_LONG_PRESS_BOARD_ENABLED to settings.longPressBoardEnabled,
         AppSettings.KEY_LONG_PRESS_DELAY_MS to settings.longPressDelayMs,
         AppSettings.KEY_ARROW_COLOR_KEY to settings.arrowColorKey,
+        AppSettings.KEY_BOARD_THEME_KEY to settings.boardThemeKey,
     )
 }
 

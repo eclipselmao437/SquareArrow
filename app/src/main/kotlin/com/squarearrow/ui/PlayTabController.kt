@@ -16,8 +16,8 @@ import com.squarearrow.settings.DiagnosticLog
 import java.util.concurrent.Executors
 
 /**
- * Manages the built-in Play vs Engine tab: piece moves, AI replies, Best Move arrows,
- * Takeback, Flip, New Game, and plain-English Move Explanations.
+ * Manages the built-in Play vs Engine tab: piece moves with glide animation, AI replies,
+ * Best Move arrows, Takeback, Flip, New Game, and plain-English Move Explanations.
  */
 class PlayTabController(
     private val activity: Activity,
@@ -85,10 +85,10 @@ class PlayTabController(
         if (engineBusy) return
         val before = chessBoard.copy()
         val san = chessBoard.makeMove(move, recordHistory = true)
+        playableBoard.animateLastMove(move)
         val evalCp = ChessEngine.evaluateWhitePov(chessBoard)
         evalBadgeText.text = ChessEngine.formatEval(evalCp)
         moveExplanationText.text = "You played ${MoveExplainer.explain(before, move, san, evalCp)}"
-        playableBoard.invalidate()
 
         val status = chessBoard.status()
         if (isTerminalStatus(status)) {
@@ -106,7 +106,7 @@ class PlayTabController(
                 if (result.move != null && chessBoard.turn == snapshot.turn) {
                     val aiSan = chessBoard.makeMove(result.move, recordHistory = true)
                     playableBoard.setBestMoveArrow(null)
-                    playableBoard.invalidate()
+                    playableBoard.animateLastMove(result.move)
                     evalBadgeText.text = ChessEngine.formatEval(result.scoreCp)
                     moveExplanationText.text = "Engine played ${result.explanation}"
                     DiagnosticLog.i("PlayTab", "AI move: $aiSan (${result.scoreCp}cp)")

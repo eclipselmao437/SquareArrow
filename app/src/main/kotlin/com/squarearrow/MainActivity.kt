@@ -19,6 +19,7 @@ import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.squarearrow.overlay.OverlayService
 import com.squarearrow.settings.AppSettings
 import com.squarearrow.settings.ArrowColorPreset
+import com.squarearrow.settings.BoardThemePreset
 import com.squarearrow.settings.DiagnosticLog
 import com.squarearrow.settings.SettingsStore
 import com.squarearrow.startup.AutoStartStateMachine
@@ -115,9 +116,20 @@ class MainActivity : AppCompatActivity() {
     private fun setupBottomNav() {
         val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
         nav.setOnItemSelectedListener { item ->
-            tabPlayContainer.visibility = if (item.itemId == R.id.nav_play) View.VISIBLE else View.GONE
-            tabOverlayContainer.visibility = if (item.itemId == R.id.nav_overlay) View.VISIBLE else View.GONE
-            tabControlsContainer.visibility = if (item.itemId == R.id.nav_controls) View.VISIBLE else View.GONE
+            val target = when (item.itemId) {
+                R.id.nav_play -> tabPlayContainer
+                R.id.nav_overlay -> tabOverlayContainer
+                else -> tabControlsContainer
+            }
+            listOf(tabPlayContainer, tabOverlayContainer, tabControlsContainer).forEach { view ->
+                if (view == target) {
+                    view.alpha = 0f
+                    view.visibility = View.VISIBLE
+                    view.animate().alpha(1f).setDuration(TAB_FADE_MS).start()
+                } else {
+                    view.visibility = View.GONE
+                }
+            }
             if (item.itemId == R.id.nav_overlay && gestureCheckActive) {
                 builtInBoard.post { builtInBoard.emitScreenBounds() }
             }
@@ -139,15 +151,7 @@ class MainActivity : AppCompatActivity() {
             }
             updateServiceButtons()
         }
-        findViewById<Button>(R.id.calibrateButton).setOnClickListener {
-            if (Settings.canDrawOverlays(this)) {
-                ContextCompat.startForegroundService(
-                    this,
-                    Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_START_CALIBRATION),
-                )
-                moveTaskToBack(true)
-            }
-        }
+        findViewById<Button>(R.id.calibrateButton).setOnClickListener { launchCalibrationFlow() }
         findViewById<Button>(R.id.movePillButton).setOnClickListener {
             if (OverlayService.isRunning) {
                 startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_MOVE_PILL))
@@ -183,6 +187,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun launchCalibrationFlow() {
+        if (!Settings.canDrawOverlays(this)) return
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_START_CALIBRATION
+                putExtra(OverlayService.EXTRA_START_IN_SWITCH_APP_MODE, true)
+            },
+        )
+        val chessIntent = packageManager.getLaunchIntentForPackage("com.chess")
+            ?: packageManager.getLaunchIntentForPackage("org.lichess.mobileapp")
+        if (chessIntent != null) {
+            chessIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(chessIntent)
+        } else {
+            moveTaskToBack(true)
+        }
+    }
+
     private fun setupGestureControls() {
         methodPillSwitch.setOnCheckedChangeListener { _, checked ->
             settingsStore.update { it.copy(pillHoldEnabled = checked) }
@@ -210,6 +233,20 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
             override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
         })
+
+        val themeButtons = listOf(
+            R.id.themeEmeraldBtn to BoardThemePreset.EMERALD,
+            R.id.themeWalnutBtn to BoardThemePreset.WALNUT,
+            R.id.themeCyberBtn to BoardThemePreset.CYBER,
+            R.id.themeObsidianBtn to BoardThemePreset.OBSIDIAN,
+        )
+        for ((id, preset) in themeButtons) {
+            findViewById<Button>(id).setOnClickListener {
+                settingsStore.update { it.copy(boardThemeKey = preset.key) }
+                playController.playableBoard.boardTheme = preset
+                updateThemeHighlights(preset)
+            }
+        }
 
         val colorButtons = listOf(
             R.id.colorAmberBtn to ArrowColorPreset.AMBER,
@@ -241,11 +278,13 @@ class MainActivity : AppCompatActivity() {
         playController.playableBoard.longPressBoardEnabled = settings.longPressBoardEnabled
         playController.playableBoard.longPressDelayMs = settings.longPressDelayMs
         playController.playableBoard.userArrowColor = settings.arrowColorPreset
+        playController.playableBoard.boardTheme = settings.boardThemePreset
 
         val progress = ((settings.longPressDelayMs - AppSettings.MIN_LONG_PRESS_MS) / HOLD_STEP_MS)
             .coerceIn(0, holdDelaySeekBar.max)
         holdDelaySeekBar.progress = progress
         holdDelayValueText.text = formatDelay(settings.longPressDelayMs)
+        updateThemeHighlights(settings.boardThemePreset)
         updateColorHighlights(settings.arrowColorPreset)
         updateServiceButtons()
     }
@@ -364,6 +403,18 @@ class MainActivity : AppCompatActivity() {
             "Arrows: $gestureArrowsDrawn/$GESTURE_CHECK_TARGET • Leaked touches: $gestureTouchesLeaked"
     }
 
+    private fun updateThemeHighlights(selected: BoardThemePreset) {
+        val map = listOf(
+            R.id.themeEmeraldBtn to BoardThemePreset.EMERALD,
+            R.id.themeWalnutBtn to BoardThemePreset.WALNUT,
+            R.id.themeCyberBtn to BoardThemePreset.CYBER,
+            R.id.themeObsidianBtn to BoardThemePreset.OBSIDIAN,
+        )
+        for ((id, preset) in map) {
+            findViewById<Button>(id).alpha = if (preset == selected) 1.0f else 0.55f
+        }
+    }
+
     private fun updateColorHighlights(selected: ArrowColorPreset) {
         val map = listOf(
             R.id.colorAmberBtn to ArrowColorPreset.AMBER,
@@ -406,5 +457,6 @@ class MainActivity : AppCompatActivity() {
         private const val TAG = "MainActivity"
         private const val GESTURE_CHECK_TARGET = 5
         private const val HOLD_STEP_MS = 50
+        private const val TAB_FADE_MS = 160L
     }
 }

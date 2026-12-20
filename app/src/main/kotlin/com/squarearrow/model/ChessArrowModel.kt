@@ -17,6 +17,9 @@ data class Square(
     fun toAlgebraic(): String = "${('a' + file)}${rank + 1}"
 
     companion object {
+        fun fromOrNull(file: Int, rank: Int): Square? =
+            if (file in 0..7 && rank in 0..7) Square(file = file, rank = rank) else null
+
         fun allSquares(): List<Square> = buildList(64) {
             for (rank in 0..7) {
                 for (file in 0..7) {
@@ -24,9 +27,6 @@ data class Square(
                 }
             }
         }
-
-        fun fromOrNull(file: Int, rank: Int): Square? =
-            if (file in 0..7 && rank in 0..7) Square(file, rank) else null
     }
 }
 

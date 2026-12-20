@@ -38,8 +38,8 @@ import kotlin.math.min
 /**
  * Foreground overlay service managing:
  * 1) Canvas window: exact board size & position, pass-through while idle, FLAG_SPLIT_TOUCH when active.
- * 2) Pill window: floating draw handle (Hold + Quick-Tap Draw Lock + Move Mode) with FLAG_SPLIT_TOUCH.
- * 3) On-demand floating calibration overlay via FloatingCalibrationController.
+ * 2) Pill window: Hold + Quick-Tap Draw Lock + Double-Tap instant calibration + Move Mode.
+ * 3) Two-stage floating calibration overlay via FloatingCalibrationController.
  */
 class OverlayService : Service() {
 
@@ -130,7 +130,8 @@ class OverlayService : Service() {
         ACTION_START_CALIBRATION -> {
             if (Settings.canDrawOverlays(this)) {
                 startAsForeground()
-                calibrationController.show()
+                val switchFirst = intent.getBooleanExtra(EXTRA_START_IN_SWITCH_APP_MODE, false)
+                calibrationController.show(startInSwitchAppMode = switchFirst)
             }
             START_STICKY
         }
@@ -246,8 +247,8 @@ class OverlayService : Service() {
         savedPillY: Float,
     ) {
         val (screenW, screenH) = screenDimensions()
-        val resolvedSize = if (boardSize > 0f) boardSize else (min(screenW, screenH) * 0.9f)
-        val resolvedLeft = if (boardSize > 0f) boardLeft else (screenW - resolvedSize) / 2f
+        val resolvedSize = if (boardSize > 0f) boardSize else screenW.toFloat()
+        val resolvedLeft = if (boardSize > 0f) boardLeft else 0f
         val resolvedTop = if (boardSize > 0f) boardTop else (screenH - resolvedSize) / 2f
 
         if (canvasView == null) {
@@ -291,7 +292,7 @@ class OverlayService : Service() {
         savedPillY: Float,
     ) {
         val density = resources.displayMetrics.density
-        val pillW = (104 * density).toInt()
+        val pillW = (110 * density).toInt()
         val pillH = (44 * density).toInt()
         val defaultX = (resolvedLeft + resolvedSize / 2f - pillW / 2f).toInt()
         val defaultY = (resolvedTop + resolvedSize + 18 * density).toInt()
@@ -306,6 +307,10 @@ class OverlayService : Service() {
             },
             onPillQuickTap = {
                 dispatchGesture(GestureEvent.ToggleDrawLock(SystemClock.uptimeMillis()))
+            },
+            onPillDoubleTap = {
+                dispatchGesture(GestureEvent.Cancel(CancelReason.ACTION_CANCEL, SystemClock.uptimeMillis()))
+                calibrationController.show(startInSwitchAppMode = false)
             },
             onPillCancel = {
                 dispatchGesture(GestureEvent.Cancel(CancelReason.ACTION_CANCEL, SystemClock.uptimeMillis()))
@@ -370,7 +375,7 @@ class OverlayService : Service() {
         pillH: Int,
     ): Pair<Int, Int> {
         val (screenW, screenH) = screenDimensions()
-        val minEdgeMargin = (28 * resources.displayMetrics.density).toInt()
+        val minEdgeMargin = (24 * resources.displayMetrics.density).toInt()
         var insetLeft = minEdgeMargin
         var insetRight = minEdgeMargin
         var insetTop = minEdgeMargin
@@ -466,6 +471,7 @@ class OverlayService : Service() {
         const val EXTRA_BOARD_LEFT = "extra_board_left"
         const val EXTRA_BOARD_TOP = "extra_board_top"
         const val EXTRA_BOARD_SIZE = "extra_board_size"
+        const val EXTRA_START_IN_SWITCH_APP_MODE = "extra_start_in_switch_app_mode"
 
         const val IDLE_CANVAS_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or

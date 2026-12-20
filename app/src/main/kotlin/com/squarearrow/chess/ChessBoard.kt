@@ -101,7 +101,6 @@ class ChessBoard {
 
     fun canUndo(): Boolean = history.isNotEmpty()
 
-
     fun undoMove(): Boolean {
         val snap = history.removeLastOrNull() ?: return false
         snap.board.copyInto(squares)
@@ -258,6 +257,7 @@ class ChessBoard {
         }
 
         updateCastlingRights(move, moving)
+
         enPassantTarget = if (moving.type == PieceType.PAWN && abs(move.to.rank - move.from.rank) == 2) {
             Square(move.from.file, (move.from.rank + move.to.rank) / 2)
         } else {
@@ -287,7 +287,6 @@ class ChessBoard {
         if (move.from == Square(7, 0) || move.to == Square(7, 0)) castleBK = false
     }
 
-    
     private fun generatePieceMoves(from: Square, piece: ChessPiece, out: MutableList<ChessMove>) {
         when (piece.type) {
             PieceType.PAWN -> generatePawnMoves(from, piece.color, out)
@@ -309,6 +308,7 @@ class ChessBoard {
         val dir = if (color == PieceColor.WHITE) -1 else 1
         val startRank = if (color == PieceColor.WHITE) 6 else 1
         val promoRank = if (color == PieceColor.WHITE) 0 else 7
+
         val pushTarget: (Square) -> Unit = { to ->
             if (to.rank == promoRank) {
                 out.add(ChessMove(from, to, promotion = PieceType.QUEEN))
@@ -365,11 +365,12 @@ class ChessBoard {
         while (f in 0..7 && r in 0..7) {
             val to = Square(f, r)
             val occupant = pieceAt(to)
-            if (occupant != null) {
+            if (occupant == null) {
+                out.add(ChessMove(from, to))
+            } else {
                 if (occupant.color != color) out.add(ChessMove(from, to))
-                return
+                break
             }
-            out.add(ChessMove(from, to))
             f += dir[0]
             r += dir[1]
         }
@@ -382,11 +383,17 @@ class ChessBoard {
         val canK = if (color == PieceColor.WHITE) castleWK else castleBK
         val canQ = if (color == PieceColor.WHITE) castleWQ else castleBQ
 
-        val kingSideClear = listOf(5, 6).all { pieceAt(Square(it, rank)) == null && !isSquareAttackedBy(Square(it, rank), opp) }
-        if (canK && kingSideClear) { out.add(ChessMove(from, Square(6, rank), isCastleKingSide = true)) }
+        val kingSideClear = listOf(5, 6).all {
+            pieceAt(Square(it, rank)) == null && !isSquareAttackedBy(Square(it, rank), opp)
+        }
+        if (canK && kingSideClear) {
+            out.add(ChessMove(from, Square(6, rank), isCastleKingSide = true))
+        }
         val queenSideEmpty = listOf(1, 2, 3).all { pieceAt(Square(it, rank)) == null }
         val queenSideSafe = listOf(2, 3).all { !isSquareAttackedBy(Square(it, rank), opp) }
-        if (canQ && queenSideEmpty && queenSideSafe) { out.add(ChessMove(from, Square(2, rank), isCastleQueenSide = true)) }
+        if (canQ && queenSideEmpty && queenSideSafe) {
+            out.add(ChessMove(from, Square(2, rank), isCastleQueenSide = true))
+        }
     }
 
     private fun hasInsufficientMaterial(): Boolean {

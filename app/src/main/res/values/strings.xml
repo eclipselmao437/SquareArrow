@@ -29,7 +29,7 @@
 
     <string name="notif_channel_name">SquareArrow Overlay</string>
     <string name="notif_title">SquareArrow Overlay Active</string>
-    <string name="notif_text">Hold pill + drag (or tap pill for Draw Lock) to draw chess arrows.</string>
+    <string name="notif_text">Hold pill + drag, tap for Draw Lock, or double-tap pill to calibrate.</string>
     <string name="notif_action_calibrate">Calibrate</string>
     <string name="notif_action_move_pill">Move pill</string>
     <string name="notif_action_stop">Stop</string>
@@ -49,15 +49,16 @@
     <!-- Controls tab -->
     <string name="controls_methods_title">Arrow Drawing Techniques</string>
     <string name="controls_methods_subtitle">Pick one, two, or all three techniques at the same time.</string>
-    <string name="method_pill_title">1. Floating Pill (Hold or Quick-Tap)</string>
-    <string name="method_pill_desc">Hold the pill + drag with a 2nd finger, or quick-tap the pill to lock one-finger Draw Mode over Chess.com/Lichess.</string>
+    <string name="method_pill_title">1. Floating Pill (Hold / Tap / Double-Tap)</string>
+    <string name="method_pill_desc">Hold + drag, quick-tap for Draw Lock, or double-tap the pill inside Chess.com to calibrate instantly.</string>
     <string name="method_double_tap_title">2. Double-Tap &amp; Drag</string>
     <string name="method_double_tap_desc">Double-tap a square and keep holding on the 2nd tap, then drag to draw an arrow without lifting your finger.</string>
     <string name="method_long_press_title">3. Tap &amp; Hold on Board</string>
-    <string name="method_long_press_desc">Press and hold any square until it pulses, then drag to draw an arrow.</string>
+    <string name="method_long_press_desc">Press and hold any square until the glowing ring fills, then drag to draw an arrow.</string>
     <string name="hold_delay_title">Hold Activation Time</string>
     <string name="hold_delay_range">50 ms – 5.0 s</string>
     <string name="arrow_color_title">Arrow Color</string>
+    <string name="board_theme_title">Board Theme &amp; Texture</string>
     <string name="overlay_note_title">Tip for Chess.com &amp; Lichess</string>
-    <string name="overlay_note_body">Inside SquareArrow Play Mode, all 3 methods work directly alongside moving pieces. Over external apps like Chess.com, use Hold Pill or quick-tap the pill to toggle Draw Lock (Android blocks non-Accessibility overlays from reading taps inside other apps while pass-through is on).</string>
+    <string name="overlay_note_body">Inside SquareArrow Play Mode, all 3 methods work directly alongside moving pieces. Over external apps like Chess.com, use Hold Pill or quick-tap the pill for Draw Lock, and double-tap the pill right over your live board to calibrate cleanly (Android blocks non-Accessibility overlays from intercepting bare board taps while pass-through is on).</string>
 </resources>

@@ -73,6 +73,7 @@ class SettingsStore(context: Context) {
                 settings.longPressDelayMs.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS),
             )
             .putString(AppSettings.KEY_ARROW_COLOR_KEY, settings.arrowColorKey)
+            .putString(AppSettings.KEY_BOARD_THEME_KEY, settings.boardThemeKey)
             .apply()
     }
 
