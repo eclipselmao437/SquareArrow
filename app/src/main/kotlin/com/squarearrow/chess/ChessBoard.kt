@@ -257,19 +257,7 @@ class ChessBoard {
             setPiece(Square(0, r), null)
         }
 
-        if (moving.type == PieceType.KING) {
-            if (moving.color == PieceColor.WHITE) {
-                castleWK = false
-                castleWQ = false
-            } else {
-                castleBK = false
-                castleBQ = false
-            }
-        }
-        if (move.from == Square(0, 7) || move.to == Square(0, 7)) castleWQ = false
-        if (move.from == Square(7, 7) || move.to == Square(7, 7)) castleWK = false
-        if (move.from == Square(0, 0) || move.to == Square(0, 0)) castleBQ = false
-        if (move.from == Square(7, 0) || move.to == Square(7, 0)) castleBK = false
+        updateCastlingRights(move, moving)
         enPassantTarget = if (moving.type == PieceType.PAWN && abs(move.to.rank - move.from.rank) == 2) {
             Square(move.from.file, (move.from.rank + move.to.rank) / 2)
         } else {
@@ -283,6 +271,23 @@ class ChessBoard {
         turn = turn.opposite()
     }
 
+    private fun updateCastlingRights(move: ChessMove, moving: ChessPiece) {
+        if (moving.type == PieceType.KING) {
+            if (moving.color == PieceColor.WHITE) {
+                castleWK = false
+                castleWQ = false
+            } else {
+                castleBK = false
+                castleBQ = false
+            }
+        }
+        if (move.from == Square(0, 7) || move.to == Square(0, 7)) castleWQ = false
+        if (move.from == Square(7, 7) || move.to == Square(7, 7)) castleWK = false
+        if (move.from == Square(0, 0) || move.to == Square(0, 0)) castleBQ = false
+        if (move.from == Square(7, 0) || move.to == Square(7, 0)) castleBK = false
+    }
+
+    
     private fun generatePieceMoves(from: Square, piece: ChessPiece, out: MutableList<ChessMove>) {
         when (piece.type) {
             PieceType.PAWN -> generatePawnMoves(from, piece.color, out)
