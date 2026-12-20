@@ -168,19 +168,28 @@ jobs:
             echo "ERROR: Signed release APK not found at $APK_PATH" >&2
             exit 1
           fi
-          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n 1)"
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=""
+          for candidate in "$SDK_DIR"/build-tools/*/apksigner; do
+            if [ -x "$candidate" ]; then
+              APKSIGNER="$candidate"
+            fi
+          done
           if [ -z "$APKSIGNER" ]; then
-            echo "ERROR: apksigner not found in Android SDK build-tools." >&2
+            echo "ERROR: apksigner not found under $SDK_DIR/build-tools" >&2
             exit 1
           fi
+          echo "Using apksigner: $APKSIGNER"
           EXPECTED="$(tr -d ':\r\n ' < config/signing/expected-sha256.txt | tr '[:lower:]' '[:upper:]')"
           if [ "$EXPECTED" = "REPLACE_WITH_YOUR_UPPERCASE_SHA256_WITHOUT_COLONS" ] || [ -z "$EXPECTED" ]; then
             echo "ERROR: config/signing/expected-sha256.txt has not been populated with your keystore SHA-256 fingerprint." >&2
             exit 1
           fi
-          ACTUAL="$("$APKSIGNER" verify --print-certs "$APK_PATH" | grep -i 'Signer #1 certificate SHA-256 digest:' | awk '{print toupper($NF)}')"
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "ERROR: APK certificate SHA-256 mismatch! Expected $EXPECTED but got $ACTUAL" >&2
+          VERIFY_OUT="$("$APKSIGNER" verify --print-certs "$APK_PATH" 2>&1)"
+          echo "$VERIFY_OUT"
+          ACTUAL="$(printf '%s\n' "$VERIFY_OUT" | awk -F'SHA-256 digest:' 'NF>1 {gsub(/[^0-9A-Fa-f]/, "", $2); print toupper($2); exit}')"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "ERROR: APK certificate SHA-256 mismatch! Expected $EXPECTED but got '${ACTUAL:-<empty>}'" >&2
             exit 1
           fi
           echo "Verified APK SHA-256 matches committed fingerprint."
