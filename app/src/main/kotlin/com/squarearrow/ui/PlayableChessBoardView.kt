@@ -172,31 +172,7 @@ class PlayableChessBoardView @JvmOverloads constructor(
 
         for (r in 0..7) {
             for (f in 0..7) {
-                val sq = Square(f, r)
-                val (col, row) = displayCoords(sq)
-                val left = col * cell
-                val top = row * cell
-                val isLight = (f + r) % 2 == 0
-                canvas.drawRect(left, top, left + cell, top + cell, if (isLight) lightSqPaint else darkSqPaint)
-
-                if (last != null && (sq == last.from || sq == last.to)) {
-                    canvas.drawRect(left, top, left + cell, top + cell, lastMovePaint)
-                }
-                if (sq == selectedSquare) {
-                    canvas.drawRect(left, top, left + cell, top + cell, selectedPaint)
-                }
-                if (sq == checkKing) {
-                    canvas.drawRect(left, top, left + cell, top + cell, checkPaint)
-                }
-
-                if (col == 0) {
-                    coordPaint.color = if (isLight) darkSqPaint.color else lightSqPaint.color
-                    canvas.drawText("${8 - r}", left + cell * 0.08f, top + cell * 0.24f, coordPaint)
-                }
-                if (row == 7) {
-                    coordPaint.color = if (isLight) darkSqPaint.color else lightSqPaint.color
-                    canvas.drawText("${'a' + f}", left + cell * 0.78f, top + cell * 0.93f, coordPaint)
-                }
+              drawSingleSquare(canvas, Square(f, r), cell, last, checkKing)
             }
         }
 
@@ -207,6 +183,31 @@ class PlayableChessBoardView @JvmOverloads constructor(
             } else {
                 canvas.drawCircle(cx, cy, cell * 0.16f, dotPaint)
             }
+        }
+    }
+
+    private fun drawSingleSquare(canvas: Canvas, sq: Square, cell: Float, last: ChessMove?, checkKing: Square?) {
+        val (col, row) = displayCoords(sq)
+        val left = col * cell
+        val top = row * cell
+val isLight = (sq.file + sq.rank) % 2 == 0
+                canvas.drawRect(left, top, left + cell, top + cell, if (isLight) lightSqPaint else darkSqPaint)
+        if (last != null && (sq == last.from || sq == last.to)) {
+            canvas.drawRect(left, top, left + cell, top + cell, lastMovePaint)
+        }
+        if (sq == selectedSquare) {
+            canvas.drawRect(left, top, left + cell, top + cell, selectedPaint)
+        }
+        if (sq == checkKing) {
+            canvas.drawRect(left, top, left + cell, top + cell, checkPaint)
+        }
+        if (col == 0) {
+            coordPaint.color = if (isLight) darkSqPaint.color else lightSqPaint.color
+            canvas.drawText("${8 - sq.rank}", left + cell * 0.08f, top + cell * 0.24f, coordPaint)
+        }
+        if (row == 7) {
+            coordPaint.color = if (isLight) darkSqPaint.color else lightSqPaint.color
+            canvas.drawText("${'a' + sq.file}", left + cell * 0.78f, top + cell * 0.93f, coordPaint)
         }
     }
 
@@ -404,7 +405,8 @@ class PlayableChessBoardView @JvmOverloads constructor(
 
     private fun pointToSquare(x: Float, y: Float): Square? {
         val cell = width / 8f
-        if (cell <= 0f || x < 0f || y < 0f || x >= width || y >= height) return null
+        val inBounds = x in 0f..<width.toFloat() && y in 0f..<height.toFloat()
+        if (cell <= 0f || !inBounds) return null
         val col = (x / cell).toInt().coerceIn(0, 7)
         val row = (y / cell).toInt().coerceIn(0, 7)
         val file = if (flipped) 7 - col else col
