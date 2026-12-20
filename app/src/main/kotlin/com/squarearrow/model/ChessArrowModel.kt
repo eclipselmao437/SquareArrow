@@ -24,6 +24,9 @@ data class Square(
                 }
             }
         }
+
+        fun fromOrNull(file: Int, rank: Int): Square? =
+            if (file in 0..7 && rank in 0..7) Square(file, rank) else null
     }
 }
 
