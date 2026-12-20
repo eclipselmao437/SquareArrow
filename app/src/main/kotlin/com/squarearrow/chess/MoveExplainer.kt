@@ -94,10 +94,8 @@ object MoveExplainer {
             reasons.add("Controls the central square ${move.to.toAlgebraic()}.")
         }
         val homeRank = if (moving.color == PieceColor.WHITE) 7 else 0
-        if ((moving.type == PieceType.KNIGHT || moving.type == PieceType.BISHOP) &&
-            move.from.rank == homeRank &&
-            move.to.rank != homeRank
-        ) {
+        val isMinor = moving.type == PieceType.KNIGHT || moving.type == PieceType.BISHOP
+        if (isMinor && move.from.rank == homeRank && move.to.rank != homeRank) {
             reasons.add("Develops the ${moving.type.name.lowercase()} off the back rank into active play.")
         }
     }
