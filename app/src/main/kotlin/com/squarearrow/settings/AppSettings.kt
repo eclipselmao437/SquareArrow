@@ -1,5 +1,17 @@
 package com.squarearrow.settings
 
+enum class ArrowColorPreset(val key: String, val label: String, val argb: Int) {
+    AMBER("AMBER", "Gold", 0xE0F59E0B.toInt()),
+    EMERALD("EMERALD", "Emerald", 0xE022C55E.toInt()),
+    CYAN("CYAN", "Cyan", 0xE038BDF8.toInt()),
+    CRIMSON("CRIMSON", "Crimson", 0xE0EF4444.toInt());
+
+    companion object {
+        fun fromKey(key: String?): ArrowColorPreset =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: AMBER
+    }
+}
+
 data class AppSettings(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val touchToClearEnabled: Boolean = true,
@@ -11,12 +23,23 @@ data class AppSettings(
     val pillX: Float = -1f,
     val pillY: Float = -1f,
     val preferredChessPackage: String = "",
+    val pillHoldEnabled: Boolean = true,
+    val doubleTapDragEnabled: Boolean = true,
+    val longPressBoardEnabled: Boolean = true,
+    val longPressDelayMs: Int = DEFAULT_LONG_PRESS_MS,
+    val arrowColorKey: String = ArrowColorPreset.AMBER.key,
 ) {
     val hasManualBoard: Boolean
         get() = boardSize > 0f
 
+    val arrowColorPreset: ArrowColorPreset
+        get() = ArrowColorPreset.fromKey(arrowColorKey)
+
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
+        const val MIN_LONG_PRESS_MS = 50
+        const val MAX_LONG_PRESS_MS = 5000
+        const val DEFAULT_LONG_PRESS_MS = 350
 
         const val KEY_SCHEMA_VERSION = "schema_version"
         const val KEY_TOUCH_TO_CLEAR = "touch_to_clear"
@@ -28,6 +51,11 @@ data class AppSettings(
         const val KEY_PILL_X = "pill_x"
         const val KEY_PILL_Y = "pill_y"
         const val KEY_PREFERRED_CHESS_PACKAGE = "preferred_chess_package"
+        const val KEY_PILL_HOLD_ENABLED = "pill_hold_enabled"
+        const val KEY_DOUBLE_TAP_DRAG_ENABLED = "double_tap_drag_enabled"
+        const val KEY_LONG_PRESS_BOARD_ENABLED = "long_press_board_enabled"
+        const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
+        const val KEY_ARROW_COLOR_KEY = "arrow_color_key"
     }
 }
 
@@ -48,6 +76,13 @@ object SettingsMigration {
         val pillX = (raw[AppSettings.KEY_PILL_X] as? Number)?.toFloat() ?: -1f
         val pillY = (raw[AppSettings.KEY_PILL_Y] as? Number)?.toFloat() ?: -1f
         val preferredPkg = (raw[AppSettings.KEY_PREFERRED_CHESS_PACKAGE] as? String).orEmpty()
+        val pillHold = (raw[AppSettings.KEY_PILL_HOLD_ENABLED] as? Boolean) ?: true
+        val doubleTapDrag = (raw[AppSettings.KEY_DOUBLE_TAP_DRAG_ENABLED] as? Boolean) ?: true
+        val longPressBoard = (raw[AppSettings.KEY_LONG_PRESS_BOARD_ENABLED] as? Boolean) ?: true
+        val rawDelay = (raw[AppSettings.KEY_LONG_PRESS_DELAY_MS] as? Number)?.toInt()
+            ?: AppSettings.DEFAULT_LONG_PRESS_MS
+        val delayMs = rawDelay.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS)
+        val colorKey = ArrowColorPreset.fromKey(raw[AppSettings.KEY_ARROW_COLOR_KEY] as? String).key
 
         val targetVersion = maxOf(version, AppSettings.CURRENT_SCHEMA_VERSION)
         return AppSettings(
@@ -61,6 +96,11 @@ object SettingsMigration {
             pillX = pillX,
             pillY = pillY,
             preferredChessPackage = preferredPkg,
+            pillHoldEnabled = pillHold,
+            doubleTapDragEnabled = doubleTapDrag,
+            longPressBoardEnabled = longPressBoard,
+            longPressDelayMs = delayMs,
+            arrowColorKey = colorKey,
         )
     }
 
@@ -75,6 +115,11 @@ object SettingsMigration {
         AppSettings.KEY_PILL_X to settings.pillX,
         AppSettings.KEY_PILL_Y to settings.pillY,
         AppSettings.KEY_PREFERRED_CHESS_PACKAGE to settings.preferredChessPackage,
+        AppSettings.KEY_PILL_HOLD_ENABLED to settings.pillHoldEnabled,
+        AppSettings.KEY_DOUBLE_TAP_DRAG_ENABLED to settings.doubleTapDragEnabled,
+        AppSettings.KEY_LONG_PRESS_BOARD_ENABLED to settings.longPressBoardEnabled,
+        AppSettings.KEY_LONG_PRESS_DELAY_MS to settings.longPressDelayMs,
+        AppSettings.KEY_ARROW_COLOR_KEY to settings.arrowColorKey,
     )
 }
 

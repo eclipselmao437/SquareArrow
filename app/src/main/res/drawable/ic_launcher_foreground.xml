@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle glowing square outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#22C55E"
+        android:strokeWidth="2.5"
+        android:pathData="M26,26h56v56h-56z" />
+    <!-- Soft shadow for L-shaped knight arrow -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#55000000"
+        android:strokeWidth="10"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M36,75 L36,41 L64,41" />
+    <!-- Golden-amber L-shaped knight arrow shaft -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="9.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M34,73 L34,39 L62,39" />
+    <!-- Crisp golden-amber arrowhead -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M78,39 L58,27 L58,51 Z" />
+    <!-- Origin square emerald dot -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M34,73m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

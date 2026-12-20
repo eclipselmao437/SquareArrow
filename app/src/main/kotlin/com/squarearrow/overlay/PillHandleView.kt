@@ -6,17 +6,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 
 /**
- * Small floating draw handle ("the pill").
- * Supports Hold Mode (hold to enable drawing on canvas) and Move Mode (reposition pill),
- * and forwards ACTION_OUTSIDE for touch-to-clear.
+ * Floating draw handle ("the pill").
+ * - Hold with one finger + drag with a second finger to draw while held.
+ * - Quick-tap (< 240 ms without drawing) to toggle one-finger Draw Lock mode.
+ * - Move Mode repositions the pill anywhere on screen.
  */
 class PillHandleView(
     context: Context,
     private val onPillHoldChanged: (isDown: Boolean) -> Unit,
+    private val onPillQuickTap: () -> Unit,
     private val onPillCancel: () -> Unit,
     private val onOutsideTouch: () -> Unit,
     private val onPillDragDelta: (dx: Float, dy: Float, finished: Boolean) -> Unit,
@@ -28,15 +31,23 @@ class PillHandleView(
             invalidate()
         }
 
+    var drawLocked: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var drewDuringCurrentHold: Boolean = false
+
     private var isPressedState = false
+    private var downAtMs = 0L
     private var lastRawX = 0f
     private var lastRawY = 0f
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3f
-        color = Color.WHITE
+        strokeWidth = 3.5f
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -51,42 +62,68 @@ class PillHandleView(
         val radius = pillRect.height() / 2f
 
         bgPaint.color = when {
-            moveMode -> Color.argb(230, 33, 150, 243)
-            isPressedState -> Color.argb(235, 255, 170, 0)
-            else -> Color.argb(210, 38, 50, 56)
+            moveMode -> Color.argb(235, 56, 189, 248)
+            drawLocked -> Color.argb(240, 34, 197, 94)
+            isPressedState -> Color.argb(240, 245, 158, 11)
+            else -> Color.argb(225, 20, 27, 36)
+        }
+        borderPaint.color = when {
+            moveMode -> Color.WHITE
+            drawLocked -> Color.parseColor("#BBF7D0")
+            isPressedState -> Color.parseColor("#FEF3C7")
+            else -> Color.parseColor("#22C55E")
         }
         canvas.drawRoundRect(pillRect, radius, radius, bgPaint)
         canvas.drawRoundRect(pillRect, radius, radius, borderPaint)
 
+        textPaint.color = if (drawLocked || isPressedState || moveMode) {
+            Color.parseColor("#07130C")
+        } else {
+            Color.WHITE
+        }
         textPaint.textSize = height * 0.34f
-        val label = if (moveMode) "MOVE" else "HOLD"
+        val label = when {
+            moveMode -> "MOVE"
+            drawLocked -> "DRAW"
+            isPressedState -> "DRAW"
+            else -> "ARROWS"
+        }
         val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(label, width / 2f, baseline, textPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        return when {
-            event.actionMasked == MotionEvent.ACTION_OUTSIDE -> {
-                onOutsideTouch()
-                false
-            }
-            moveMode -> handleMoveTouch(event)
-            else -> handleHoldTouch(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean = when {
+        event.actionMasked == MotionEvent.ACTION_OUTSIDE -> {
+            onOutsideTouch()
+            false
         }
+        moveMode -> handleMoveTouch(event)
+        else -> handlePillTouch(event)
     }
 
-    private fun handleHoldTouch(event: MotionEvent): Boolean {
+    private fun handlePillTouch(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isPressedState = true
+                downAtMs = SystemClock.uptimeMillis()
+                drewDuringCurrentHold = false
                 invalidate()
-                onPillHoldChanged(true)
+                if (!drawLocked) {
+                    onPillHoldChanged(true)
+                }
             }
             MotionEvent.ACTION_UP -> {
                 isPressedState = false
+                val elapsed = SystemClock.uptimeMillis() - downAtMs
                 invalidate()
-                onPillHoldChanged(false)
+                if (drawLocked) {
+                    onPillQuickTap()
+                } else if (!drewDuringCurrentHold && elapsed <= QUICK_TAP_MAX_MS) {
+                    onPillQuickTap()
+                } else {
+                    onPillHoldChanged(false)
+                }
             }
             MotionEvent.ACTION_CANCEL -> {
                 isPressedState = false
@@ -102,7 +139,6 @@ class PillHandleView(
             MotionEvent.ACTION_DOWN -> {
                 lastRawX = event.rawX
                 lastRawY = event.rawY
-                return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - lastRawX
@@ -110,14 +146,16 @@ class PillHandleView(
                 lastRawX = event.rawX
                 lastRawY = event.rawY
                 onPillDragDelta(dx, dy, false)
-                return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 moveMode = false
                 onPillDragDelta(0f, 0f, true)
-                return true
             }
         }
         return true
+    }
+
+    companion object {
+        private const val QUICK_TAP_MAX_MS = 260L
     }
 }

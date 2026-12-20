@@ -65,6 +65,14 @@ class SettingsStore(context: Context) {
             .putFloat(AppSettings.KEY_PILL_X, settings.pillX)
             .putFloat(AppSettings.KEY_PILL_Y, settings.pillY)
             .putString(AppSettings.KEY_PREFERRED_CHESS_PACKAGE, settings.preferredChessPackage)
+            .putBoolean(AppSettings.KEY_PILL_HOLD_ENABLED, settings.pillHoldEnabled)
+            .putBoolean(AppSettings.KEY_DOUBLE_TAP_DRAG_ENABLED, settings.doubleTapDragEnabled)
+            .putBoolean(AppSettings.KEY_LONG_PRESS_BOARD_ENABLED, settings.longPressBoardEnabled)
+            .putInt(
+                AppSettings.KEY_LONG_PRESS_DELAY_MS,
+                settings.longPressDelayMs.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS),
+            )
+            .putString(AppSettings.KEY_ARROW_COLOR_KEY, settings.arrowColorKey)
             .apply()
     }
 

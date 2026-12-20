@@ -1,27 +1,63 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SquareArrow</string>
+    <string name="app_tagline">Chess Arrows &amp; Engine Studio</string>
+
+    <string name="tab_play">Play</string>
+    <string name="tab_overlay">Overlay</string>
+    <string name="tab_controls">Controls</string>
+
     <string name="overlay_permission_reason">SquareArrow needs "Display over other apps" so it can draw arrows on top of your chessboard.</string>
     <string name="restricted_settings_hint">On Android 13+, if the switch is greyed out, open App info → top-right menu (⋮) → Allow restricted settings, then come back.</string>
-    <string name="notifications_denied_note">Notifications are off. You can still move the pill or stop the overlay from inside SquareArrow.</string>
-    <string name="status_ready">Overlay active</string>
-    <string name="status_idle">Overlay stopped</string>
-    <string name="gesture_check_title">Gesture check (5 arrows)</string>
-    <string name="gesture_check_instructions">Hold the pill with one finger, then drag 5 arrows on the board below with a second finger.</string>
+    <string name="notifications_denied_note">Notifications are off. You can still calibrate, move the pill, or stop the overlay from inside SquareArrow.</string>
+    <string name="status_ready">LIVE</string>
+    <string name="status_idle">OFF</string>
+
+    <string name="gesture_check_title">5-Arrow Overlay Check</string>
+    <string name="gesture_check_instructions">Hold the floating pill with one finger (or tap it once for Draw Lock), then drag 5 arrows on the board below.</string>
     <string name="btn_skip_gesture_check">Skip check</string>
-    <string name="btn_manual_calibrate">Manual calibration</string>
-    <string name="btn_start_overlay">Start overlay</string>
-    <string name="btn_stop_overlay">Stop overlay</string>
-    <string name="btn_move_pill">Move pill</string>
+    <string name="btn_manual_calibrate">Calibrate over Chess app</string>
+    <string name="btn_start_overlay">Start Overlay</string>
+    <string name="btn_stop_overlay">Stop Overlay</string>
+    <string name="btn_move_pill">Move Pill</string>
     <string name="btn_open_app_info">Open App info</string>
     <string name="btn_share_log">Share diagnostic log</string>
     <string name="switch_touch_to_clear">Tap board to clear arrows</string>
-    <string name="calibration_instructions">Drag the corners or box to match your chessboard, then tap Save.</string>
+    <string name="calibration_instructions">Drag any corner or the box to match your chessboard, then tap Save.</string>
     <string name="btn_save_calibration">Save</string>
     <string name="btn_cancel">Cancel</string>
+
     <string name="notif_channel_name">SquareArrow Overlay</string>
-    <string name="notif_title">SquareArrow is active</string>
-    <string name="notif_text">Hold the pill and drag with a second finger to draw arrows.</string>
+    <string name="notif_title">SquareArrow Overlay Active</string>
+    <string name="notif_text">Hold pill + drag (or tap pill for Draw Lock) to draw chess arrows.</string>
+    <string name="notif_action_calibrate">Calibrate</string>
     <string name="notif_action_move_pill">Move pill</string>
     <string name="notif_action_stop">Stop</string>
+
+    <!-- Play tab -->
+    <string name="btn_takeback">Takeback</string>
+    <string name="btn_best_move">Best Move</string>
+    <string name="btn_flip_board">Flip</string>
+    <string name="btn_new_game">New Game</string>
+    <string name="btn_clear_arrows">Clear Arrows</string>
+    <string name="ai_level_casual">Casual</string>
+    <string name="ai_level_club">Club</string>
+    <string name="ai_level_tactical">Tactical</string>
+    <string name="ai_level_master">Master</string>
+    <string name="engine_ready_hint">Your turn as White. Tap a piece to move, or use any arrow gesture to draw plans. Tap Best Move for an engine arrow and explanation.</string>
+
+    <!-- Controls tab -->
+    <string name="controls_methods_title">Arrow Drawing Techniques</string>
+    <string name="controls_methods_subtitle">Pick one, two, or all three techniques at the same time.</string>
+    <string name="method_pill_title">1. Floating Pill (Hold or Quick-Tap)</string>
+    <string name="method_pill_desc">Hold the pill + drag with a 2nd finger, or quick-tap the pill to lock one-finger Draw Mode over Chess.com/Lichess.</string>
+    <string name="method_double_tap_title">2. Double-Tap &amp; Drag</string>
+    <string name="method_double_tap_desc">Double-tap a square and keep holding on the 2nd tap, then drag to draw an arrow without lifting your finger.</string>
+    <string name="method_long_press_title">3. Tap &amp; Hold on Board</string>
+    <string name="method_long_press_desc">Press and hold any square until it pulses, then drag to draw an arrow.</string>
+    <string name="hold_delay_title">Hold Activation Time</string>
+    <string name="hold_delay_range">50 ms – 5.0 s</string>
+    <string name="arrow_color_title">Arrow Color</string>
+    <string name="overlay_note_title">Tip for Chess.com &amp; Lichess</string>
+    <string name="overlay_note_body">Inside SquareArrow Play Mode, all 3 methods work directly alongside moving pieces. Over external apps like Chess.com, use Hold Pill or quick-tap the pill to toggle Draw Lock (Android blocks non-Accessibility overlays from reading taps inside other apps while pass-through is on).</string>
 </resources>

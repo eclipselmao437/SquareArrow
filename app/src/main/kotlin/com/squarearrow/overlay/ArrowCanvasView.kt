@@ -11,6 +11,7 @@ import android.view.View
 import com.squarearrow.model.Arrow
 import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
+import com.squarearrow.settings.ArrowColorPreset
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -34,33 +35,41 @@ class ArrowCanvasView(
     private var geometry: BoardGeometry? = null
     private var arrows: List<Arrow> = emptyList()
     private var previewArrow: Arrow? = null
+    private var baseColor: Int = ArrowColorPreset.AMBER.argb
 
     private val shaftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(215, 255, 170, 0)
+        color = baseColor
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
 
     private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(225, 255, 170, 0)
+        color = baseColor
         style = Paint.Style.FILL
     }
 
     private val shadowShaftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(90, 0, 0, 0)
+        color = Color.argb(95, 0, 0, 0)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
 
     private val shadowHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(90, 0, 0, 0)
+        color = Color.argb(95, 0, 0, 0)
         style = Paint.Style.FILL
     }
 
     private val headPath = Path()
     private val knightPath = Path()
+
+    fun setArrowColor(preset: ArrowColorPreset) {
+        baseColor = preset.argb
+        shaftPaint.color = baseColor
+        headPaint.color = baseColor
+        invalidate()
+    }
 
     fun updateBoardGeometry(newGeometry: BoardGeometry) {
         geometry = newGeometry
@@ -93,8 +102,10 @@ class ArrowCanvasView(
         isPreview: Boolean,
     ) {
         val alphaScale = if (isPreview) 0.72f else 1.0f
-        shaftPaint.alpha = (215 * alphaScale).toInt()
-        headPaint.alpha = (225 * alphaScale).toInt()
+        shaftPaint.color = baseColor
+        headPaint.color = baseColor
+        shaftPaint.alpha = (220 * alphaScale).toInt()
+        headPaint.alpha = (232 * alphaScale).toInt()
         shadowShaftPaint.alpha = (85 * alphaScale).toInt()
         shadowHeadPaint.alpha = (85 * alphaScale).toInt()
 
@@ -132,7 +143,6 @@ class ArrowCanvasView(
         val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
         val off = metrics.shadowOffset
 
-        // Soft shadow pass
         canvas.drawLine(
             start.first + off,
             start.second + off,
@@ -142,7 +152,6 @@ class ArrowCanvasView(
         )
         drawArrowHead(canvas, (end.first + off) to (end.second + off), angle, metrics, shadowHeadPaint)
 
-        // Foreground pass
         canvas.drawLine(start.first, start.second, shaftEndX, shaftEndY, shaftPaint)
         drawArrowHead(canvas, end, angle, metrics, headPaint)
     }
@@ -166,7 +175,6 @@ class ArrowCanvasView(
         val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
         val off = metrics.shadowOffset
 
-        // Soft shadow pass
         knightPath.reset()
         knightPath.moveTo(start.first + off, start.second + off)
         knightPath.lineTo(elbow.first + off, elbow.second + off)
@@ -174,7 +182,6 @@ class ArrowCanvasView(
         canvas.drawPath(knightPath, shadowShaftPaint)
         drawArrowHead(canvas, (end.first + off) to (end.second + off), angle, metrics, shadowHeadPaint)
 
-        // Foreground pass
         knightPath.reset()
         knightPath.moveTo(start.first, start.second)
         knightPath.lineTo(elbow.first, elbow.second)

@@ -36,14 +36,16 @@ import com.squarearrow.settings.SettingsStore
 import kotlin.math.min
 
 /**
- * Foreground overlay service managing the two overlay windows:
- * 1) Canvas window: exact board size & position, pass-through while idle.
- * 2) Pill window: small draw handle placed below the board, clamped outside system gesture insets.
+ * Foreground overlay service managing:
+ * 1) Canvas window: exact board size & position, pass-through while idle, FLAG_SPLIT_TOUCH when active.
+ * 2) Pill window: floating draw handle (Hold + Quick-Tap Draw Lock + Move Mode) with FLAG_SPLIT_TOUCH.
+ * 3) On-demand floating calibration overlay via FloatingCalibrationController.
  */
 class OverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var settingsStore: SettingsStore
+    private lateinit var calibrationController: FloatingCalibrationController
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var canvasView: ArrowCanvasView? = null
@@ -58,14 +60,14 @@ class OverlayService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 DiagnosticLog.i(TAG, "Screen off — forcing pass-through")
-                dispatchGesture(GestureEvent.Cancel(CancelReason.SCREEN_OFF, nowMs()))
+                dispatchGesture(GestureEvent.Cancel(CancelReason.SCREEN_OFF, SystemClock.uptimeMillis()))
             }
         }
     }
 
     private val watchdogRunnable = object : Runnable {
         override fun run() {
-            dispatchGesture(GestureEvent.WatchdogTick(nowMs()))
+            dispatchGesture(GestureEvent.WatchdogTick(SystemClock.uptimeMillis()))
             mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
         }
     }
@@ -74,6 +76,12 @@ class OverlayService : Service() {
         super.onCreate()
         windowManager = getSystemService(WindowManager::class.java)
         settingsStore = SettingsStore(this)
+        calibrationController = FloatingCalibrationController(
+            context = this,
+            windowManager = windowManager,
+            settingsStore = settingsStore,
+            onBoundsSaved = { left, top, size -> applyBoardBounds(left, top, size) },
+        )
         isRunning = true
         ContextCompat.registerReceiver(
             this,
@@ -104,6 +112,7 @@ class OverlayService : Service() {
             savedPillX = settings.pillX,
             savedPillY = settings.pillY,
         )
+        canvasView?.setArrowColor(settings.arrowColorPreset)
         mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
         return START_STICKY
@@ -111,31 +120,35 @@ class OverlayService : Service() {
 
     private fun handleControlAction(intent: Intent?): Int? = when (intent?.action) {
         ACTION_STOP -> {
-            DiagnosticLog.i(TAG, "Stop requested")
             stopSelf()
             START_NOT_STICKY
         }
         ACTION_MOVE_PILL -> {
             pillView?.moveMode = true
-            DiagnosticLog.i(TAG, "Move pill mode enabled")
+            START_STICKY
+        }
+        ACTION_START_CALIBRATION -> {
+            if (Settings.canDrawOverlays(this)) {
+                startAsForeground()
+                calibrationController.show()
+            }
             START_STICKY
         }
         ACTION_UPDATE_SETTINGS -> {
             val settings = settingsStore.load()
             dispatchGesture(GestureEvent.SetTouchToClear(settings.touchToClearEnabled))
-            applyBoardBounds(
-                left = settings.boardLeft,
-                top = settings.boardTop,
-                size = settings.boardSize,
-            )
+            canvasView?.setArrowColor(settings.arrowColorPreset)
+            applyBoardBounds(settings.boardLeft, settings.boardTop, settings.boardSize)
             START_STICKY
         }
         ACTION_SET_BOARD_BOUNDS -> {
-            val left = intent.getFloatExtra(EXTRA_BOARD_LEFT, 0f)
-            val top = intent.getFloatExtra(EXTRA_BOARD_TOP, 240f)
             val size = intent.getFloatExtra(EXTRA_BOARD_SIZE, 0f)
             if (size > 0f) {
-                applyBoardBounds(left, top, size)
+                applyBoardBounds(
+                    intent.getFloatExtra(EXTRA_BOARD_LEFT, 0f),
+                    intent.getFloatExtra(EXTRA_BOARD_TOP, 240f),
+                    size,
+                )
             }
             START_STICKY
         }
@@ -144,46 +157,47 @@ class OverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        DiagnosticLog.i(TAG, "Configuration changed — clearing arrows and forcing pass-through")
-        dispatchGesture(GestureEvent.Cancel(CancelReason.ROTATION, nowMs()))
-        clampAndUpdatePillPosition()
+        dispatchGesture(GestureEvent.Cancel(CancelReason.ROTATION, SystemClock.uptimeMillis()))
+        val view = pillView ?: return
+        val params = pillParams ?: return
+        val clamped = clampPillCoordinates(params.x, params.y, params.width, params.height)
+        params.x = clamped.first
+        params.y = clamped.second
+        windowManager.updateViewLayout(view, params)
     }
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(watchdogRunnable)
-        dispatchGesture(GestureEvent.Cancel(CancelReason.SERVICE_RESTART, nowMs()))
+        dispatchGesture(GestureEvent.Cancel(CancelReason.SERVICE_RESTART, SystemClock.uptimeMillis()))
+        calibrationController.dismiss()
         detachWindows()
         if (screenOffReceiverRegistered) {
             unregisterReceiver(screenOffReceiver)
             screenOffReceiverRegistered = false
         }
         isRunning = false
-        DiagnosticLog.i(TAG, "OverlayService destroyed")
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startAsForeground() {
-        ensureNotificationChannel()
-        val notification = buildNotification()
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
         val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
-    }
-
-    private fun ensureNotificationChannel() {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.notif_channel_name),
-            NotificationManager.IMPORTANCE_LOW,
-        )
-        manager.createNotificationChannel(channel)
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), serviceType)
     }
 
     private fun buildNotification(): Notification {
@@ -193,25 +207,32 @@ class OverlayService : Service() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val movePillIntent = PendingIntent.getService(
+        val calibrateIntent = PendingIntent.getService(
             this,
             1,
+            Intent(this, OverlayService::class.java).setAction(ACTION_START_CALIBRATION),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val movePillIntent = PendingIntent.getService(
+            this,
+            2,
             Intent(this, OverlayService::class.java).setAction(ACTION_MOVE_PILL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val stopIntent = PendingIntent.getService(
             this,
-            2,
+            3,
             Intent(this, OverlayService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_edit)
+            .setSmallIcon(R.drawable.ic_notif_arrow)
             .setContentTitle(getString(R.string.notif_title))
             .setContentText(getString(R.string.notif_text))
             .setContentIntent(openIntent)
             .setOngoing(true)
+            .addAction(0, getString(R.string.notif_action_calibrate), calibrateIntent)
             .addAction(0, getString(R.string.notif_action_move_pill), movePillIntent)
             .addAction(0, getString(R.string.notif_action_stop), stopIntent)
             .build()
@@ -243,7 +264,11 @@ class OverlayService : Service() {
                 gravity = Gravity.TOP or Gravity.START
                 x = resolvedLeft.toInt()
                 y = resolvedTop.toInt()
-                alpha = resolvedOverlayAlpha()
+                alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
+                } else {
+                    1.0f
+                }
             }
             view.updateBoardGeometry(BoardGeometry(resolvedLeft, resolvedTop, resolvedSize))
             windowManager.addView(view, params)
@@ -254,47 +279,59 @@ class OverlayService : Service() {
         }
 
         if (pillView == null) {
-            val density = resources.displayMetrics.density
-            val pillW = (92 * density).toInt()
-            val pillH = (44 * density).toInt()
-            val defaultX = (resolvedLeft + resolvedSize / 2f - pillW / 2f).toInt()
-            val defaultY = (resolvedTop + resolvedSize + 16 * density).toInt()
-            val startX = if (savedPillX >= 0f) savedPillX.toInt() else defaultX
-            val startY = if (savedPillY >= 0f) savedPillY.toInt() else defaultY
-
-            val view = PillHandleView(
-                context = this,
-                onPillHoldChanged = { down ->
-                    dispatchGesture(
-                        if (down) GestureEvent.PillDown(nowMs()) else GestureEvent.PillUp(nowMs()),
-                    )
-                },
-                onPillCancel = {
-                    dispatchGesture(GestureEvent.Cancel(CancelReason.ACTION_CANCEL, nowMs()))
-                },
-                onOutsideTouch = {
-                    dispatchGesture(GestureEvent.OutsideTouch(nowMs()))
-                },
-                onPillDragDelta = { dx, dy, finished ->
-                    movePillBy(dx, dy, finished)
-                },
-            )
-            val params = WindowManager.LayoutParams(
-                pillW,
-                pillH,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                PILL_FLAGS,
-                PixelFormat.TRANSLUCENT,
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                val clamped = clampPillCoordinates(startX, startY, pillW, pillH)
-                x = clamped.first
-                y = clamped.second
-            }
-            windowManager.addView(view, params)
-            pillView = view
-            pillParams = params
+            attachPillWindow(resolvedLeft, resolvedTop, resolvedSize, savedPillX, savedPillY)
         }
+    }
+
+    private fun attachPillWindow(
+        resolvedLeft: Float,
+        resolvedTop: Float,
+        resolvedSize: Float,
+        savedPillX: Float,
+        savedPillY: Float,
+    ) {
+        val density = resources.displayMetrics.density
+        val pillW = (104 * density).toInt()
+        val pillH = (44 * density).toInt()
+        val defaultX = (resolvedLeft + resolvedSize / 2f - pillW / 2f).toInt()
+        val defaultY = (resolvedTop + resolvedSize + 18 * density).toInt()
+        val startX = if (savedPillX >= 0f) savedPillX.toInt() else defaultX
+        val startY = if (savedPillY >= 0f) savedPillY.toInt() else defaultY
+
+        val view = PillHandleView(
+            context = this,
+            onPillHoldChanged = { down ->
+                val now = SystemClock.uptimeMillis()
+                dispatchGesture(if (down) GestureEvent.PillDown(now) else GestureEvent.PillUp(now))
+            },
+            onPillQuickTap = {
+                dispatchGesture(GestureEvent.ToggleDrawLock(SystemClock.uptimeMillis()))
+            },
+            onPillCancel = {
+                dispatchGesture(GestureEvent.Cancel(CancelReason.ACTION_CANCEL, SystemClock.uptimeMillis()))
+            },
+            onOutsideTouch = {
+                dispatchGesture(GestureEvent.OutsideTouch(SystemClock.uptimeMillis()))
+            },
+            onPillDragDelta = { dx, dy, finished ->
+                movePillBy(dx, dy, finished)
+            },
+        )
+        val params = WindowManager.LayoutParams(
+            pillW,
+            pillH,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            PILL_FLAGS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            val clamped = clampPillCoordinates(startX, startY, pillW, pillH)
+            x = clamped.first
+            y = clamped.second
+        }
+        windowManager.addView(view, params)
+        pillView = view
+        pillParams = params
     }
 
     private fun applyBoardBounds(left: Float, top: Float, size: Float) {
@@ -322,25 +359,10 @@ class OverlayService : Service() {
         params.y = clamped.second
         windowManager.updateViewLayout(view, params)
         if (finished) {
-            settingsStore.update {
-                it.copy(pillX = params.x.toFloat(), pillY = params.y.toFloat())
-            }
-            DiagnosticLog.i(TAG, "Pill moved to (${params.x}, ${params.y})")
+            settingsStore.update { it.copy(pillX = params.x.toFloat(), pillY = params.y.toFloat()) }
         }
     }
 
-    private fun clampAndUpdatePillPosition() {
-        val view = pillView ?: return
-        val params = pillParams ?: return
-        val clamped = clampPillCoordinates(params.x, params.y, params.width, params.height)
-        params.x = clamped.first
-        params.y = clamped.second
-        windowManager.updateViewLayout(view, params)
-    }
-
-    /**
-     * Never dock the pill to a screen edge; clamp outside system gesture insets.
-     */
     private fun clampPillCoordinates(
         rawX: Int,
         rawY: Int,
@@ -371,11 +393,15 @@ class OverlayService : Service() {
     }
 
     private fun handleCanvasMotion(action: Int, square: Square?) {
+        if (action == MotionEvent.ACTION_DOWN) {
+            pillView?.drewDuringCurrentHold = true
+        }
+        val now = SystemClock.uptimeMillis()
         val event = when (action) {
-            MotionEvent.ACTION_DOWN -> GestureEvent.CanvasDown(square, nowMs())
-            MotionEvent.ACTION_MOVE -> GestureEvent.CanvasMove(square, nowMs())
-            MotionEvent.ACTION_UP -> GestureEvent.CanvasUp(square, nowMs())
-            MotionEvent.ACTION_CANCEL -> GestureEvent.Cancel(CancelReason.ACTION_CANCEL, nowMs())
+            MotionEvent.ACTION_DOWN -> GestureEvent.CanvasDown(square, now)
+            MotionEvent.ACTION_MOVE -> GestureEvent.CanvasMove(square, now)
+            MotionEvent.ACTION_UP -> GestureEvent.CanvasUp(square, now)
+            MotionEvent.ACTION_CANCEL -> GestureEvent.Cancel(CancelReason.ACTION_CANCEL, now)
             else -> return
         }
         dispatchGesture(event)
@@ -387,7 +413,15 @@ class OverlayService : Service() {
         gestureState = next
 
         if (prev.canvasTouchable != next.canvasTouchable) {
-            updateCanvasTouchability(next.canvasTouchable)
+            val view = canvasView
+            val params = canvasParams
+            if (view != null && params != null) {
+                params.flags = if (next.canvasTouchable) ACTIVE_CANVAS_FLAGS else IDLE_CANVAS_FLAGS
+                windowManager.updateViewLayout(view, params)
+            }
+        }
+        if (prev.isDrawLocked != next.isDrawLocked) {
+            pillView?.drawLocked = next.isDrawLocked
         }
         canvasView?.render(next.arrowSet.arrows, next.previewArrow)
 
@@ -398,30 +432,14 @@ class OverlayService : Service() {
         }
     }
 
-    private fun updateCanvasTouchability(touchable: Boolean) {
-        val view = canvasView ?: return
-        val params = canvasParams ?: return
-        params.flags = if (touchable) ACTIVE_CANVAS_FLAGS else IDLE_CANVAS_FLAGS
-        windowManager.updateViewLayout(view, params)
-    }
-
-    private fun resolvedOverlayAlpha(): Float {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val inputManager = getSystemService(InputManager::class.java)
-            return inputManager.maximumObscuringOpacityForTouch
-        }
-        return 1.0f
-    }
-
-    private fun screenDimensions(): Pair<Int, Int> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    private fun screenDimensions(): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val bounds = windowManager.currentWindowMetrics.bounds
             bounds.width() to bounds.height()
         } else {
             val dm = resources.displayMetrics
             dm.widthPixels to dm.heightPixels
         }
-    }
 
     private fun detachWindows() {
         canvasView?.let { runCatching { windowManager.removeViewImmediate(it) } }
@@ -432,8 +450,6 @@ class OverlayService : Service() {
         pillParams = null
     }
 
-    private fun nowMs(): Long = SystemClock.uptimeMillis()
-
     companion object {
         private const val TAG = "OverlayService"
         private const val CHANNEL_ID = "squarearrow_overlay_channel"
@@ -443,6 +459,7 @@ class OverlayService : Service() {
         const val ACTION_START = "com.squarearrow.action.START"
         const val ACTION_STOP = "com.squarearrow.action.STOP"
         const val ACTION_MOVE_PILL = "com.squarearrow.action.MOVE_PILL"
+        const val ACTION_START_CALIBRATION = "com.squarearrow.action.START_CALIBRATION"
         const val ACTION_UPDATE_SETTINGS = "com.squarearrow.action.UPDATE_SETTINGS"
         const val ACTION_SET_BOARD_BOUNDS = "com.squarearrow.action.SET_BOARD_BOUNDS"
 
@@ -458,11 +475,13 @@ class OverlayService : Service() {
 
         const val ACTIVE_CANVAS_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
 
         const val PILL_FLAGS =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
