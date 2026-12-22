@@ -75,18 +75,8 @@ class PillHandleView(
         pillRect.set(pad, pad, width - pad, height - pad)
         val radius = pillRect.height() / 2f
 
-        bgPaint.color = when {
-            moveMode -> COLOR_BG_MOVE
-            drawLocked -> COLOR_BG_LOCKED
-            isPressedState -> COLOR_BG_PRESSED
-            else -> COLOR_BG_IDLE
-        }
-        borderPaint.color = when {
-            moveMode -> Color.WHITE
-            drawLocked -> COLOR_BORDER_LOCKED
-            isPressedState -> COLOR_BORDER_PRESSED
-            else -> COLOR_BORDER_IDLE
-        }
+        bgPaint.color = backgroundColor()
+        borderPaint.color = borderColor()
         if (drawLocked || isPressedState) {
             glowPaint.color = if (drawLocked) COLOR_GLOW_LOCKED else COLOR_GLOW_PRESSED
             canvas.drawRoundRect(pillRect, radius, radius, glowPaint)
@@ -95,12 +85,7 @@ class PillHandleView(
         canvas.drawRoundRect(pillRect, radius, radius, borderPaint)
 
         textPaint.color = if (drawLocked || isPressedState || moveMode) COLOR_TEXT_DARK else Color.WHITE
-        val label = when {
-            moveMode -> "MOVE"
-            drawLocked -> lockHint
-            isPressedState -> "DRAW"
-            else -> "ARROWS"
-        }
+        val label = currentLabel()
         textPaint.textSize = height * 0.32f
         val maxTextWidth = pillRect.width() - 2 * pad - radius * 0.4f
         val measured = textPaint.measureText(label)
@@ -109,6 +94,27 @@ class PillHandleView(
         }
         val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(label, width / 2f, baseline, textPaint)
+    }
+
+    private fun backgroundColor(): Int = when {
+        moveMode -> COLOR_BG_MOVE
+        drawLocked -> COLOR_BG_LOCKED
+        isPressedState -> COLOR_BG_PRESSED
+        else -> COLOR_BG_IDLE
+    }
+
+    private fun borderColor(): Int = when {
+        moveMode -> Color.WHITE
+        drawLocked -> COLOR_BORDER_LOCKED
+        isPressedState -> COLOR_BORDER_PRESSED
+        else -> COLOR_BORDER_IDLE
+    }
+
+    private fun currentLabel(): String = when {
+        moveMode -> "MOVE"
+        drawLocked -> lockHint
+        isPressedState -> "DRAW"
+        else -> "ARROWS"
     }
 
     @SuppressLint("ClickableViewAccessibility")

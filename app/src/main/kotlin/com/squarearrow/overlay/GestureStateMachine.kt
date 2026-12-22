@@ -150,10 +150,10 @@ object GestureStateMachine {
         is GestureEvent.PillDown -> onPillDown(state, event.nowMs)
         is GestureEvent.PillUp -> onPillUp(state, event.nowMs)
         is GestureEvent.ToggleDrawLock -> onToggleDrawLock(state, event.nowMs)
-        is GestureEvent.CanvasDown -> onCanvasDown(state, event.square, event.nowMs)
-        is GestureEvent.CanvasMove -> onCanvasMove(state, event.square, event.nowMs)
-        is GestureEvent.CanvasUp -> onCanvasUp(state, event.square, event.nowMs)
-        is GestureEvent.HoldElapsed -> onHoldElapsed(state, event.nowMs)
+        is GestureEvent.CanvasDown -> CanvasGestures.onCanvasDown(state, event.square, event.nowMs)
+        is GestureEvent.CanvasMove -> CanvasGestures.onCanvasMove(state, event.square, event.nowMs)
+        is GestureEvent.CanvasUp -> CanvasGestures.onCanvasUp(state, event.square, event.nowMs)
+        is GestureEvent.HoldElapsed -> CanvasGestures.onHoldElapsed(state, event.nowMs)
         is GestureEvent.OutsideTouch -> onOutsideTouch(state)
         is GestureEvent.Cancel -> onCancel(state, event.reason)
         is GestureEvent.WatchdogTick -> onWatchdogTick(state, event.nowMs)
@@ -188,7 +188,32 @@ object GestureStateMachine {
         )
     }
 
-    private fun onCanvasDown(state: GestureState, square: Square?, nowMs: Long): GestureState {
+    private fun onOutsideTouch(state: GestureState): GestureState {
+        if (state.phase !is GesturePhase.Idle) return state
+        if (!state.touchToClearEnabled) return state
+        return state.copy(arrowSet = state.arrowSet.clear(), lastCommittedArrow = null)
+    }
+
+    private fun onCancel(state: GestureState, reason: CancelReason): GestureState {
+        val clearedArrows = if (reason == CancelReason.ROTATION) state.arrowSet.clear() else state.arrowSet
+        return state.copy(phase = GesturePhase.Idle, arrowSet = clearedArrows, lastCommittedArrow = null)
+    }
+
+    private fun onWatchdogTick(state: GestureState, nowMs: Long): GestureState {
+        val phase = state.phase as? GesturePhase.DrawLocked ?: return state
+        return if (nowMs - phase.lockedAtMs >= LOCK_IDLE_TIMEOUT_MS) {
+            onCancel(state, CancelReason.WATCHDOG_TIMEOUT)
+        } else {
+            state
+        }
+    }
+}
+
+/**
+ * Finger-on-board gestures: pill-hold drawing, and the hold / double-tap techniques inside Draw Mode.
+ */
+internal object CanvasGestures {
+    fun onCanvasDown(state: GestureState, square: Square?, nowMs: Long): GestureState {
         if (square == null) return state
         return when (val phase = state.phase) {
             is GesturePhase.HoldingPill -> state.copy(
@@ -212,7 +237,7 @@ object GestureStateMachine {
     ): GesturePhase {
         val isSecondTap = methods.doubleTapDrag &&
             phase.lastTapSquare == square &&
-            nowMs - phase.lastTapUpMs <= DOUBLE_TAP_WINDOW_MS
+            nowMs - phase.lastTapUpMs <= GestureStateMachine.DOUBLE_TAP_WINDOW_MS
         return if (methods.plainDragInLock || isSecondTap) {
             startDrawing(square, nowMs, pillDown = false, returnToLocked = true)
         } else {
@@ -229,7 +254,7 @@ object GestureStateMachine {
             lastEventAtMs = nowMs,
         )
 
-    private fun onCanvasMove(state: GestureState, square: Square?, nowMs: Long): GestureState =
+    fun onCanvasMove(state: GestureState, square: Square?, nowMs: Long): GestureState =
         when (val phase = state.phase) {
             is GesturePhase.Drawing -> state.copy(
                 phase = phase.copy(currentSquare = square ?: phase.currentSquare, lastEventAtMs = nowMs),
@@ -247,7 +272,7 @@ object GestureStateMachine {
             else -> state
         }
 
-    private fun onHoldElapsed(state: GestureState, nowMs: Long): GestureState {
+    fun onHoldElapsed(state: GestureState, nowMs: Long): GestureState {
         val phase = state.phase as? GesturePhase.Pressing ?: return state
         if (!isHoldDue(state.methods, phase, nowMs)) return state
         return state.copy(phase = startDrawing(phase.startSquare, nowMs, pillDown = false, returnToLocked = true))
@@ -256,7 +281,7 @@ object GestureStateMachine {
     private fun isHoldDue(methods: DrawMethods, phase: GesturePhase.Pressing, nowMs: Long): Boolean =
         methods.longPressDrag && nowMs - phase.downAtMs >= methods.holdDelayMs
 
-    private fun onCanvasUp(state: GestureState, square: Square?, nowMs: Long): GestureState =
+    fun onCanvasUp(state: GestureState, square: Square?, nowMs: Long): GestureState =
         when (val phase = state.phase) {
             is GesturePhase.Drawing -> finishDrawing(state, phase, square, nowMs)
             is GesturePhase.Pressing -> {
@@ -288,25 +313,5 @@ object GestureStateMachine {
             else -> GesturePhase.Idle
         }
         return state.copy(phase = nextPhase, arrowSet = nextArrows, lastCommittedArrow = committed)
-    }
-
-    private fun onOutsideTouch(state: GestureState): GestureState {
-        if (state.phase !is GesturePhase.Idle) return state
-        if (!state.touchToClearEnabled) return state
-        return state.copy(arrowSet = state.arrowSet.clear(), lastCommittedArrow = null)
-    }
-
-    private fun onCancel(state: GestureState, reason: CancelReason): GestureState {
-        val clearedArrows = if (reason == CancelReason.ROTATION) state.arrowSet.clear() else state.arrowSet
-        return state.copy(phase = GesturePhase.Idle, arrowSet = clearedArrows, lastCommittedArrow = null)
-    }
-
-    private fun onWatchdogTick(state: GestureState, nowMs: Long): GestureState {
-        val phase = state.phase as? GesturePhase.DrawLocked ?: return state
-        return if (nowMs - phase.lockedAtMs >= LOCK_IDLE_TIMEOUT_MS) {
-            onCancel(state, CancelReason.WATCHDOG_TIMEOUT)
-        } else {
-            state
-        }
     }
 }
