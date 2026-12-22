@@ -12,6 +12,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
+data class ArrowDrawSpec(
+    val cellSize: Float,
+    val style: ArrowStyle,
+    val alphaMultiplier: Float = 1f,
+    val colorOverride: Int? = null,
+)
+
 /**
  * Shared, Chess.com-style arrow renderer used identically by the in-app board,
  * the floating overlay canvas, and the Controls live preview.
@@ -42,19 +49,16 @@ class ArrowRenderer {
         canvas: Canvas,
         start: Pair<Float, Float>,
         end: Pair<Float, Float>,
-        cellSize: Float,
-        style: ArrowStyle,
-        alphaMultiplier: Float = 1f,
-        colorOverride: Int? = null,
+        spec: ArrowDrawSpec,
     ) {
         val dx = end.first - start.first
         val dy = end.second - start.second
         val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (dist <= 1f || cellSize <= 0f) return
+        if (dist <= 1f || spec.cellSize <= 0f) return
 
-        val strokeWidth = computeStrokeWidth(cellSize, style)
-        val headLength = computeHeadLength(cellSize, style)
-        val headHalfWidth = computeHeadHalfWidth(cellSize, style, strokeWidth)
+        val strokeWidth = computeStrokeWidth(spec.cellSize, spec.style)
+        val headLength = computeHeadLength(spec.cellSize, spec.style)
+        val headHalfWidth = computeHeadHalfWidth(spec.cellSize, spec.style, strokeWidth)
 
         val ux = dx / dist
         val uy = dy / dist
@@ -62,8 +66,8 @@ class ArrowRenderer {
         val shaftEndY = end.second - uy * (headLength * HEAD_JOIN_FACTOR)
         val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
 
-        val opaqueColor = toOpaqueRgb(colorOverride ?: style.colorPreset.argb)
-        val finalAlpha = computeFinalAlpha(style, alphaMultiplier)
+        val opaqueColor = toOpaqueRgb(spec.colorOverride ?: spec.style.colorPreset.argb)
+        val finalAlpha = computeFinalAlpha(spec.style, spec.alphaMultiplier)
         val pad = max(strokeWidth, headHalfWidth * 2f) + 8f
         val saveCount = canvas.saveLayerAlpha(
             min(start.first, end.first) - pad,
@@ -84,19 +88,16 @@ class ArrowRenderer {
         start: Pair<Float, Float>,
         elbow: Pair<Float, Float>,
         end: Pair<Float, Float>,
-        cellSize: Float,
-        style: ArrowStyle,
-        alphaMultiplier: Float = 1f,
-        colorOverride: Int? = null,
+        spec: ArrowDrawSpec,
     ) {
         val dx = end.first - elbow.first
         val dy = end.second - elbow.second
         val legDist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (legDist <= 1f || cellSize <= 0f) return
+        if (legDist <= 1f || spec.cellSize <= 0f) return
 
-        val strokeWidth = computeStrokeWidth(cellSize, style)
-        val headLength = computeHeadLength(cellSize, style)
-        val headHalfWidth = computeHeadHalfWidth(cellSize, style, strokeWidth)
+        val strokeWidth = computeStrokeWidth(spec.cellSize, spec.style)
+        val headLength = computeHeadLength(spec.cellSize, spec.style)
+        val headHalfWidth = computeHeadHalfWidth(spec.cellSize, spec.style, strokeWidth)
 
         val ux = dx / legDist
         val uy = dy / legDist
@@ -104,8 +105,8 @@ class ArrowRenderer {
         val shaftEndY = end.second - uy * (headLength * HEAD_JOIN_FACTOR)
         val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
 
-        val opaqueColor = toOpaqueRgb(colorOverride ?: style.colorPreset.argb)
-        val finalAlpha = computeFinalAlpha(style, alphaMultiplier)
+        val opaqueColor = toOpaqueRgb(spec.colorOverride ?: spec.style.colorPreset.argb)
+        val finalAlpha = computeFinalAlpha(spec.style, spec.alphaMultiplier)
         val pad = max(strokeWidth, headHalfWidth * 2f) + 8f
         val minX = min(start.first, min(elbow.first, end.first)) - pad
         val minY = min(start.second, min(elbow.second, end.second)) - pad

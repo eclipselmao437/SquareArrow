@@ -13,6 +13,7 @@ import com.squarearrow.model.Arrow
 import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
 import com.squarearrow.settings.ArrowStyle
+import com.squarearrow.ui.ArrowDrawSpec
 import com.squarearrow.ui.ArrowRenderer
 
 /**
@@ -126,29 +127,18 @@ class ArrowCanvasView(
         arrow: Arrow,
         isPreview: Boolean,
     ) {
-        val alphaMultiplier = if (isPreview) PREVIEW_ALPHA_SCALE else 1.0f
+        val spec = ArrowDrawSpec(
+            cellSize = geom.cellSize,
+            style = arrowStyle,
+            alphaMultiplier = if (isPreview) PREVIEW_ALPHA_SCALE else 1.0f,
+        )
         val start = geom.squareCenterLocal(arrow.from)
         val end = geom.squareCenterLocal(arrow.to)
         val elbow = arrow.knightElbowSquare()
         if (elbow != null) {
-            renderer.drawKnight(
-                canvas = canvas,
-                start = start,
-                elbow = geom.squareCenterLocal(elbow),
-                end = end,
-                cellSize = geom.cellSize,
-                style = arrowStyle,
-                alphaMultiplier = alphaMultiplier,
-            )
+            renderer.drawKnight(canvas, start, geom.squareCenterLocal(elbow), end, spec)
         } else {
-            renderer.drawStraight(
-                canvas = canvas,
-                start = start,
-                end = end,
-                cellSize = geom.cellSize,
-                style = arrowStyle,
-                alphaMultiplier = alphaMultiplier,
-            )
+            renderer.drawStraight(canvas, start, end, spec)
         }
     }
 

@@ -66,12 +66,13 @@ class ArrowPreviewView @JvmOverloads constructor(
         // Straight diagonal arrow on left half: (col 0, row 1) -> (col 2, row 0)
         val sStart = (originX + 0.5f * cell) to (originY + 1.5f * cell)
         val sEnd = (originX + 2.5f * cell) to (originY + 0.5f * cell)
-        renderer.drawStraight(canvas, sStart, sEnd, cell, arrowStyle)
+        val spec = ArrowDrawSpec(cellSize = cell, style = arrowStyle)
+        renderer.drawStraight(canvas, sStart, sEnd, spec)
 
         // L-shaped knight arrow on right half: (col 3, row 1) -> elbow (col 5, row 1) -> (col 5, row 0)
         val kStart = (originX + 3.5f * cell) to (originY + 1.5f * cell)
         val kElbow = (originX + 5.5f * cell) to (originY + 1.5f * cell)
         val kEnd = (originX + 5.5f * cell) to (originY + 0.5f * cell)
-        renderer.drawKnight(canvas, kStart, kElbow, kEnd, cell, arrowStyle)
+        renderer.drawKnight(canvas, kStart, kElbow, kEnd, spec)
     }
 }

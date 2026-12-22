@@ -322,30 +322,19 @@ class PlayableChessBoardView @JvmOverloads constructor(
         alphaMultiplier: Float,
         colorOverride: Int? = null,
     ) {
+        val spec = ArrowDrawSpec(
+            cellSize = cell,
+            style = userArrowStyle,
+            alphaMultiplier = alphaMultiplier,
+            colorOverride = colorOverride,
+        )
         val start = squareCenter(arrow.from, cell)
         val end = squareCenter(arrow.to, cell)
         val elbow = arrow.knightElbowSquare()
         if (elbow != null) {
-            arrowRenderer.drawKnight(
-                canvas = canvas,
-                start = start,
-                elbow = squareCenter(elbow, cell),
-                end = end,
-                cellSize = cell,
-                style = userArrowStyle,
-                alphaMultiplier = alphaMultiplier,
-                colorOverride = colorOverride,
-            )
+            arrowRenderer.drawKnight(canvas, start, squareCenter(elbow, cell), end, spec)
         } else {
-            arrowRenderer.drawStraight(
-                canvas = canvas,
-                start = start,
-                end = end,
-                cellSize = cell,
-                style = userArrowStyle,
-                alphaMultiplier = alphaMultiplier,
-                colorOverride = colorOverride,
-            )
+            arrowRenderer.drawStraight(canvas, start, end, spec)
         }
     }
 
