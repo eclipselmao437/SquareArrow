@@ -113,6 +113,8 @@ jobs:
   g3-test-apk:
     name: G3 Test APK (branch only, no release)
     needs: [g2-unit]
+    permissions:
+      contents: write
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/') || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -143,6 +145,19 @@ jobs:
           path: SquareArrow-test-${{ github.run_number }}.apk
           archive: false
           retention-days: 14
+
+      - name: Publish APK on the throwaway test-apk branch (never main)
+        run: |
+          set -euo pipefail
+          mkdir -p "${RUNNER_TEMP}/apk"
+          cp "SquareArrow-test-${GITHUB_RUN_NUMBER}.apk" "${RUNNER_TEMP}/apk/"
+          cd "${RUNNER_TEMP}/apk"
+          git init -q -b test-apk
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add .
+          git commit -q -m "Test APK from ${GITHUB_REF_NAME} run ${GITHUB_RUN_NUMBER}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" test-apk
 
   g8-release:
     name: G8 Sign, Verify & Publish Release
