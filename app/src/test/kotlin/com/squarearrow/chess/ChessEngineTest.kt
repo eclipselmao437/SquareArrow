@@ -64,4 +64,26 @@ class ChessEngineTest {
         assertEquals(Square(4, 1), best.move?.to)
         assertTrue(best.explanation.contains("Queen", ignoreCase = true))
     }
+
+    @Test
+    fun zeroTimeBudgetStillReturnsALegalMove() {
+        val board = ChessBoard()
+        val best = ChessEngine.findBestMove(board, AiDifficulty.MASTER, timeLimitMs = 0L)
+        val move = best.move
+        assertNotNull(move)
+        assertTrue(board.legalMoves().any { it.from == move?.from && it.to == move?.to })
+    }
+
+    @Test
+    fun searchFindsMateInOneAtEveryDifficulty() {
+        for (difficulty in AiDifficulty.entries) {
+            val board = ChessBoard()
+            // 1. f3 e5 2. g4 -> Black to play Qh4#
+            board.makeMove(ChessMove(Square(5, 6), Square(5, 5)))
+            board.makeMove(ChessMove(Square(4, 1), Square(4, 3)))
+            board.makeMove(ChessMove(Square(6, 6), Square(6, 4)))
+            val best = ChessEngine.findBestMove(board, difficulty)
+            assertEquals("Qh4# expected at ${difficulty.label}", Square(7, 4), best.move?.to)
+        }
+    }
 }

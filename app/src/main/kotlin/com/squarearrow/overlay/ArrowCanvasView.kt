@@ -1,13 +1,16 @@
 package com.squarearrow.overlay
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.LinearInterpolator
 import com.squarearrow.model.Arrow
 import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
@@ -61,8 +64,19 @@ class ArrowCanvasView(
         style = Paint.Style.FILL
     }
 
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
     private val headPath = Path()
     private val knightPath = Path()
+    private val ringRect = RectF()
+
+    private var metrics = ArrowMetrics(headLength = 0f, headHalfWidth = 0f, shadowOffset = 0f)
+    private var ringSquare: Square? = null
+    private var ringProgress = 0f
+    private var ringAnimator: ValueAnimator? = null
 
     fun setArrowColor(preset: ArrowColorPreset) {
         baseColor = preset.argb
@@ -76,7 +90,45 @@ class ArrowCanvasView(
         val strokeWidth = (newGeometry.cellSize * 0.22f).coerceAtLeast(6f)
         shaftPaint.strokeWidth = strokeWidth
         shadowShaftPaint.strokeWidth = strokeWidth * 1.15f
+        ringPaint.strokeWidth = (newGeometry.cellSize * 0.07f).coerceAtLeast(4f)
+        metrics = ArrowMetrics(
+            headLength = newGeometry.cellSize * 0.42f,
+            headHalfWidth = newGeometry.cellSize * 0.28f,
+            shadowOffset = (newGeometry.cellSize * 0.04f).coerceAtLeast(2f),
+        )
         invalidate()
+    }
+
+    /** Shows a glowing ring filling up around [square] while the user holds for [durationMs]. */
+    fun startHoldRing(square: Square, durationMs: Long) {
+        stopHoldRing()
+        ringSquare = square
+        ringProgress = 0f
+        ringAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs.coerceAtLeast(1L)
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                ringProgress = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    fun stopHoldRing() {
+        ringAnimator?.cancel()
+        ringAnimator = null
+        if (ringSquare != null) {
+            ringSquare = null
+            ringProgress = 0f
+            invalidate()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        ringAnimator?.cancel()
+        ringAnimator = null
+        super.onDetachedFromWindow()
     }
 
     fun render(newArrows: List<Arrow>, newPreview: Arrow?) {
@@ -87,12 +139,22 @@ class ArrowCanvasView(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (arrows.isEmpty() && previewArrow == null) return
         val geom = geometry ?: return
         for (arrow in arrows) {
             drawArrow(canvas, geom, arrow, isPreview = false)
         }
         previewArrow?.let { drawArrow(canvas, geom, it, isPreview = true) }
+        drawHoldRing(canvas, geom)
+    }
+
+    private fun drawHoldRing(canvas: Canvas, geom: BoardGeometry) {
+        val square = ringSquare ?: return
+        val (cx, cy) = geom.squareCenterLocal(square)
+        val radius = geom.cellSize * 0.42f
+        ringRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        ringPaint.color = baseColor
+        ringPaint.alpha = RING_ALPHA
+        canvas.drawArc(ringRect, RING_START_ANGLE, 360f * ringProgress, false, ringPaint)
     }
 
     private fun drawArrow(
@@ -111,11 +173,6 @@ class ArrowCanvasView(
 
         val start = geom.squareCenterLocal(arrow.from)
         val end = geom.squareCenterLocal(arrow.to)
-        val metrics = ArrowMetrics(
-            headLength = geom.cellSize * 0.42f,
-            headHalfWidth = geom.cellSize * 0.28f,
-            shadowOffset = (geom.cellSize * 0.04f).coerceAtLeast(2f),
-        )
 
         val elbow = arrow.knightElbowSquare()
         if (elbow != null) {
@@ -220,5 +277,10 @@ class ArrowCanvasView(
         val square = geom.localPointToSquare(event.x, event.y)
         onCanvasMotion(event.actionMasked, square)
         return true
+    }
+
+    private companion object {
+        const val RING_ALPHA = 235
+        const val RING_START_ANGLE = -90f
     }
 }

@@ -3,6 +3,7 @@ package com.squarearrow
 import com.squarearrow.model.Arrow
 import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
+import com.squarearrow.overlay.DrawMethods
 import com.squarearrow.overlay.GestureEvent
 import com.squarearrow.overlay.GestureState
 import com.squarearrow.overlay.GestureStateMachine
@@ -34,7 +35,11 @@ class RealBoardSimulationTest {
 
     @Test
     fun `draw lock enables multi-arrow session including L-shaped knight arrow over real board`() {
-        var state = GestureState(touchToClearEnabled = true)
+        // Plain drag in Draw Mode: both board gestures switched off.
+        var state = GestureState(
+            touchToClearEnabled = true,
+            methods = DrawMethods(doubleTapDrag = false, longPressDrag = false),
+        )
         assertFalse(state.canvasTouchable)
 
         // Quick-tap floating pill -> enters Draw Lock

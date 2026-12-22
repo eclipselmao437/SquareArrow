@@ -20,6 +20,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -65,11 +66,18 @@ class OverlayService : Service() {
         }
     }
 
+    // Only runs while the canvas is catching touches, so an idle overlay costs no wake-ups.
     private val watchdogRunnable = object : Runnable {
         override fun run() {
             dispatchGesture(GestureEvent.WatchdogTick(SystemClock.uptimeMillis()))
-            mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+            if (gestureState.canvasTouchable) {
+                mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
+            }
         }
+    }
+
+    private val holdElapsedRunnable = Runnable {
+        dispatchGesture(GestureEvent.HoldElapsed(SystemClock.uptimeMillis()))
     }
 
     override fun onCreate() {
@@ -102,9 +110,15 @@ class OverlayService : Service() {
             return START_NOT_STICKY
         }
 
-        startAsForeground()
+        if (!startAsForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val settings = settingsStore.load()
-        gestureState = GestureState(touchToClearEnabled = settings.touchToClearEnabled)
+        gestureState = GestureState(
+            touchToClearEnabled = settings.touchToClearEnabled,
+            methods = settings.toDrawMethods(),
+        )
         ensureWindowsAttached(
             boardLeft = settings.boardLeft,
             boardTop = settings.boardTop,
@@ -113,8 +127,8 @@ class OverlayService : Service() {
             savedPillY = settings.pillY,
         )
         canvasView?.setArrowColor(settings.arrowColorPreset)
+        pillView?.lockHint = gestureState.methods.lockHint
         mainHandler.removeCallbacks(watchdogRunnable)
-        mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
         return START_STICKY
     }
 
@@ -128,8 +142,7 @@ class OverlayService : Service() {
             START_STICKY
         }
         ACTION_START_CALIBRATION -> {
-            if (Settings.canDrawOverlays(this)) {
-                startAsForeground()
+            if (Settings.canDrawOverlays(this) && startAsForeground()) {
                 val switchFirst = intent.getBooleanExtra(EXTRA_START_IN_SWITCH_APP_MODE, false)
                 calibrationController.show(startInSwitchAppMode = switchFirst)
             }
@@ -138,6 +151,8 @@ class OverlayService : Service() {
         ACTION_UPDATE_SETTINGS -> {
             val settings = settingsStore.load()
             dispatchGesture(GestureEvent.SetTouchToClear(settings.touchToClearEnabled))
+            dispatchGesture(GestureEvent.SetMethods(settings.toDrawMethods()))
+            pillView?.lockHint = settings.toDrawMethods().lockHint
             canvasView?.setArrowColor(settings.arrowColorPreset)
             applyBoardBounds(settings.boardLeft, settings.boardTop, settings.boardSize)
             START_STICKY
@@ -169,6 +184,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(watchdogRunnable)
+        mainHandler.removeCallbacks(holdElapsedRunnable)
         dispatchGesture(GestureEvent.Cancel(CancelReason.SERVICE_RESTART, SystemClock.uptimeMillis()))
         calibrationController.dismiss()
         detachWindows()
@@ -182,7 +198,11 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startAsForeground() {
+    /**
+     * Returns false when Android refuses to start the foreground service (for example a sticky
+     * restart from the background on Android 12+), so the caller can stop cleanly instead of crashing.
+     */
+    private fun startAsForeground(): Boolean {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             manager.createNotificationChannel(
@@ -198,7 +218,13 @@ class OverlayService : Service() {
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), serviceType)
+        return try {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), serviceType)
+            true
+        } catch (e: IllegalStateException) {
+            DiagnosticLog.i(TAG, "Foreground start refused: ${e.javaClass.simpleName}")
+            false
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -335,6 +361,7 @@ class OverlayService : Service() {
             y = clamped.second
         }
         windowManager.addView(view, params)
+        view.lockHint = gestureState.methods.lockHint
         pillView = view
         pillParams = params
     }
@@ -428,12 +455,37 @@ class OverlayService : Service() {
         if (prev.isDrawLocked != next.isDrawLocked) {
             pillView?.drawLocked = next.isDrawLocked
         }
+        if (!prev.canvasTouchable && next.canvasTouchable) {
+            mainHandler.removeCallbacks(watchdogRunnable)
+            mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
+        }
+        syncHoldFeedback(prev, next)
         canvasView?.render(next.arrowSet.arrows, next.previewArrow)
 
         val committed = next.lastCommittedArrow
         if (committed != null && committed != prev.lastCommittedArrow) {
             DiagnosticLog.i(TAG, "Arrow drawn: ${committed.from.toAlgebraic()}->${committed.to.toAlgebraic()}")
             onArrowCommittedListener?.invoke(committed)
+        }
+    }
+
+    /** Hold ring + timer while a finger waits to become an arrow, and a buzz when it does. */
+    private fun syncHoldFeedback(prev: GestureState, next: GestureState) {
+        val before = prev.phase as? GesturePhase.Pressing
+        val after = next.phase as? GesturePhase.Pressing
+        if (after != null && after != before) {
+            if (next.holdDeadlineMs != null) {
+                canvasView?.startHoldRing(after.startSquare, next.methods.holdDelayMs)
+                mainHandler.removeCallbacks(holdElapsedRunnable)
+                mainHandler.postDelayed(holdElapsedRunnable, next.methods.holdDelayMs)
+            }
+        } else if (after == null && before != null) {
+            mainHandler.removeCallbacks(holdElapsedRunnable)
+            canvasView?.stopHoldRing()
+        }
+        val startedDrawing = prev.phase !is GesturePhase.Drawing && next.phase is GesturePhase.Drawing
+        if (startedDrawing && next.isDrawLocked && !next.methods.plainDragInLock) {
+            canvasView?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
 

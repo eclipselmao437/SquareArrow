@@ -14,7 +14,7 @@ import android.view.View
 /**
  * Tactile floating draw handle ("the pill") with spring scale animation:
  * - Hold + drag 2nd finger to draw while held.
- * - Quick-tap to toggle one-finger Draw Lock mode (glows emerald).
+ * - Quick-tap to toggle Draw Mode (glows emerald and shows how to start an arrow).
  * - Double-tap the pill to open Floating Calibration right over your current chess app.
  */
 class PillHandleView(
@@ -34,6 +34,13 @@ class PillHandleView(
         }
 
     var drawLocked: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    /** Short text shown while Draw Mode is on, telling the user how to start an arrow. */
+    var lockHint: String = "DRAW ON"
         set(value) {
             field = value
             invalidate()
@@ -69,35 +76,36 @@ class PillHandleView(
         val radius = pillRect.height() / 2f
 
         bgPaint.color = when {
-            moveMode -> Color.argb(240, 56, 189, 248)
-            drawLocked -> Color.argb(245, 34, 197, 94)
-            isPressedState -> Color.argb(245, 245, 158, 11)
-            else -> Color.argb(232, 17, 25, 35)
+            moveMode -> COLOR_BG_MOVE
+            drawLocked -> COLOR_BG_LOCKED
+            isPressedState -> COLOR_BG_PRESSED
+            else -> COLOR_BG_IDLE
         }
         borderPaint.color = when {
             moveMode -> Color.WHITE
-            drawLocked -> Color.parseColor("#DCFCE7")
-            isPressedState -> Color.parseColor("#FEF3C7")
-            else -> Color.parseColor("#22C55E")
+            drawLocked -> COLOR_BORDER_LOCKED
+            isPressedState -> COLOR_BORDER_PRESSED
+            else -> COLOR_BORDER_IDLE
         }
         if (drawLocked || isPressedState) {
-            glowPaint.color = if (drawLocked) Color.argb(90, 34, 197, 94) else Color.argb(95, 245, 158, 11)
+            glowPaint.color = if (drawLocked) COLOR_GLOW_LOCKED else COLOR_GLOW_PRESSED
             canvas.drawRoundRect(pillRect, radius, radius, glowPaint)
         }
         canvas.drawRoundRect(pillRect, radius, radius, bgPaint)
         canvas.drawRoundRect(pillRect, radius, radius, borderPaint)
 
-        textPaint.color = if (drawLocked || isPressedState || moveMode) {
-            Color.parseColor("#07130C")
-        } else {
-            Color.WHITE
-        }
-        textPaint.textSize = height * 0.32f
+        textPaint.color = if (drawLocked || isPressedState || moveMode) COLOR_TEXT_DARK else Color.WHITE
         val label = when {
             moveMode -> "MOVE"
-            drawLocked -> "DRAW ON"
+            drawLocked -> lockHint
             isPressedState -> "DRAW"
             else -> "ARROWS"
+        }
+        textPaint.textSize = height * 0.32f
+        val maxTextWidth = pillRect.width() - 2 * pad - radius * 0.4f
+        val measured = textPaint.measureText(label)
+        if (measured > maxTextWidth) {
+            textPaint.textSize *= maxTextWidth / measured
         }
         val baseline = height / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(label, width / 2f, baseline, textPaint)
@@ -179,5 +187,17 @@ class PillHandleView(
     companion object {
         private const val QUICK_TAP_MAX_MS = 260L
         private const val DOUBLE_TAP_WINDOW_MS = 380L
+
+        // Parsed once instead of on every frame.
+        private val COLOR_BG_MOVE = Color.argb(240, 56, 189, 248)
+        private val COLOR_BG_LOCKED = Color.argb(245, 34, 197, 94)
+        private val COLOR_BG_PRESSED = Color.argb(245, 245, 158, 11)
+        private val COLOR_BG_IDLE = Color.argb(232, 17, 25, 35)
+        private val COLOR_BORDER_LOCKED = Color.parseColor("#DCFCE7")
+        private val COLOR_BORDER_PRESSED = Color.parseColor("#FEF3C7")
+        private val COLOR_BORDER_IDLE = Color.parseColor("#22C55E")
+        private val COLOR_GLOW_LOCKED = Color.argb(90, 34, 197, 94)
+        private val COLOR_GLOW_PRESSED = Color.argb(95, 245, 158, 11)
+        private val COLOR_TEXT_DARK = Color.parseColor("#07130C")
     }
 }

@@ -214,10 +214,12 @@ class MainActivity : AppCompatActivity() {
         methodDoubleTapSwitch.setOnCheckedChangeListener { _, checked ->
             settingsStore.update { it.copy(doubleTapDragEnabled = checked) }
             playController.playableBoard.doubleTapDragEnabled = checked
+            notifyOverlaySettingsChanged()
         }
         methodLongPressSwitch.setOnCheckedChangeListener { _, checked ->
             settingsStore.update { it.copy(longPressBoardEnabled = checked) }
             playController.playableBoard.longPressBoardEnabled = checked
+            notifyOverlaySettingsChanged()
         }
         holdDelaySeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -231,7 +233,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = notifyOverlaySettingsChanged()
         })
 
         val themeButtons = listOf(

@@ -23,3 +23,16 @@ Format per entry: **Symptom** | **Root Cause** | **Fix** | **Regression Test**
   3. Upgraded adaptive launcher logo (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`) with radial obsidian-emerald chess tile mosaic, glass sheen, and metallic gold L-shaped knight arrow.
   4. Added 4 textured `BoardThemePreset` themes (`Emerald`, `Walnut`, `Cyber`, `Obsidian`) with procedural textures, smooth 170ms piece-glide animation, glowing hold-to-draw progress ring, pill press-scale animation, and tab cross-fade transitions.
   5. **Regression Test:** Added `RealBoardSimulationTest` simulating Galaxy A21s (`720x1600`) Chess.com portrait board coordinates, Draw Lock, knight arrow geometry, and theme presets; verified with G1 + G2 + G8 CI gates.
+
+## M0-5 — Double-Tap and Tap-and-Hold now work over Chess.com (Draw Mode), safer service, faster engine
+- **Symptom:** Techniques 2 (Double-Tap & Drag) and 3 (Tap & Hold) only worked on the built-in practice board. Over Chess.com only the pill worked. The three switches in Controls did nothing for the overlay.
+- **Root Cause:** `GestureStateMachine` only knew pill-hold and Draw Lock. `OverlayService` ignored `doubleTapDragEnabled`, `longPressBoardEnabled` and `longPressDelayMs`. Reading bare board touches over another app needs an Accessibility Service, which Google Play does not allow for this kind of app, so the overlay has to stay pass-through outside Draw Mode.
+- **Fix:**
+  1. `DrawMethods` config plus new `Pressing` phase and `HoldElapsed` event. In Draw Mode, hold-then-drag and double-tap-then-drag now start arrows; plain drag is used when both are off. The pill shows the hint, a ring fills during the hold, and a short buzz confirms it.
+  2. Draw Mode auto-exits after 12 s idle (`LOCK_IDLE_TIMEOUT_MS`). The watchdog now runs only while the canvas is touchable instead of every second forever.
+  3. `startForeground` failures (Android 12+ background restarts) now stop the service cleanly instead of crashing.
+  4. MainActivity tells the overlay when the method switches or the hold slider change.
+  5. `ChessEngine` uses iterative deepening with a 1.5 s time budget so Master level cannot freeze a slow phone; depth 1 always completes.
+  6. Pill colors are parsed once, arrow metrics cached, hold ring added to `ArrowCanvasView`.
+- **Regression Test:** `DrawMethodsGestureTest` (16 cases), `ChessEngineTest` (zero budget, mate in one at every level), `RealBoardSimulationTest` updated for plain-drag Draw Mode.
+

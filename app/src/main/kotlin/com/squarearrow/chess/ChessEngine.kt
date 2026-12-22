@@ -13,6 +13,9 @@ object ChessEngine {
 
     private const val INF = 100_000
     private const val MATE_SCORE = 50_000
+    private const val DEFAULT_TIME_LIMIT_MS = 1_500L
+    private const val NANOS_PER_MS = 1_000_000L
+    private const val CLOCK_CHECK_MASK = 0xFF
 
     private val PAWN_PST = intArrayOf(
         0, 0, 0, 0, 0, 0, 0, 0,
@@ -80,12 +83,35 @@ object ChessEngine {
         20, 30, 10, 0, 0, 10, 30, 20,
     )
 
+    /** Thrown inside the search when the time budget runs out; never escapes [findBestMove]. */
+    private class SearchTimeout : RuntimeException() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private class Deadline(private val atNanos: Long) {
+        private var counter = 0
+
+        /** Checking the clock on every node is slow, so only look every few hundred nodes. */
+        fun check() {
+            counter++
+            if ((counter and CLOCK_CHECK_MASK) == 0 && System.nanoTime() >= atNanos) throw SearchTimeout()
+        }
+    }
+
+    private class RootResult(val move: ChessMove, val score: Int)
+
+    /**
+     * Searches depth 1, 2, 3 ... up to the difficulty's depth, but never longer than [timeLimitMs]
+     * (a slow phone gets a slightly shallower answer instead of a frozen screen). Depth 1 always
+     * finishes, so a move is always returned when one exists.
+     */
     fun findBestMove(
         board: ChessBoard,
         difficulty: AiDifficulty = AiDifficulty.TACTICAL,
+        timeLimitMs: Long = DEFAULT_TIME_LIMIT_MS,
     ): BestMoveResult {
-        val legal = orderMoves(board, board.legalMoves())
-        if (legal.isEmpty()) {
+        val rootMoves = orderMoves(board, board.legalMoves())
+        if (rootMoves.isEmpty()) {
             return BestMoveResult(
                 move = null,
                 scoreCp = evaluateWhitePov(board),
@@ -94,37 +120,80 @@ object ChessEngine {
             )
         }
 
-        val sideSign = if (board.turn == PieceColor.WHITE) 1 else -1
-        var bestMove = legal.first()
-        var bestScore = -INF
+        val deadline = Deadline(System.nanoTime() + timeLimitMs * NANOS_PER_MS)
+        var results = searchRoot(board, rootMoves, depth = 1, deadline = null)
+        for (depth in 2..difficulty.depth) {
+            // Best move first makes the next, deeper pass prune much more.
+            val ordered = results.sortedByDescending { it.score }.map { it.move }
+            results = try {
+                searchRoot(board, ordered, depth, deadline)
+            } catch (ignored: SearchTimeout) {
+                break
+            }
+        }
+        return pickMove(board, results, difficulty)
+    }
 
-        for (move in legal) {
+    /** One search run; holds the optional time budget so the recursion needs no extra parameters. */
+    private class Search(private val deadline: Deadline?) {
+        fun negamax(board: ChessBoard, depth: Int, alpha: Int, beta: Int, ply: Int): Int {
+            deadline?.check()
+            val moves = board.legalMoves()
+            if (moves.isEmpty()) {
+                return if (board.isKingInCheck(board.turn)) -MATE_SCORE + ply else 0
+            }
+            if (depth <= 0) {
+                return quiescence(board, alpha, beta, qDepth = 2)
+            }
+
+            var a = alpha
+            var best = -INF
+            for (move in orderMoves(board, moves)) {
+                val child = board.copy()
+                child.makeMove(move, recordHistory = false)
+                val score = -negamax(child, depth - 1, -beta, -a, ply + 1)
+                if (score > best) best = score
+                if (score > a) a = score
+                if (a >= beta) break
+            }
+            return best
+        }
+    }
+
+    private fun searchRoot(
+        board: ChessBoard,
+        moves: List<ChessMove>,
+        depth: Int,
+        deadline: Deadline?,
+    ): List<RootResult> {
+        val search = Search(deadline)
+        return moves.map { move ->
             val child = board.copy()
             child.makeMove(move, recordHistory = false)
-            val rawScore = -negamax(
-                board = child,
-                depth = (difficulty.depth - 1).coerceAtLeast(0),
-                alpha = -INF,
-                beta = INF,
-                ply = 1,
-            )
+            RootResult(move, -search.negamax(child, depth - 1, -INF, INF, ply = 1))
+        }
+    }
+
+    private fun pickMove(board: ChessBoard, results: List<RootResult>, difficulty: AiDifficulty): BestMoveResult {
+        var best = results.first()
+        var bestScore = -INF
+        for (result in results) {
             val jitter = if (difficulty.randomnessCp > 0) {
                 Random.nextInt(-difficulty.randomnessCp, difficulty.randomnessCp + 1)
             } else {
                 0
             }
-            val score = rawScore + jitter
+            val score = result.score + jitter
             if (score > bestScore) {
                 bestScore = score
-                bestMove = move
+                best = result
             }
         }
-
+        val sideSign = if (board.turn == PieceColor.WHITE) 1 else -1
         val whitePovCp = bestScore * sideSign
-        val previewBoard = board.copy()
-        val san = previewBoard.makeMove(bestMove, recordHistory = true)
-        val explanation = MoveExplainer.explain(board, bestMove, san, whitePovCp)
-        return BestMoveResult(bestMove, whitePovCp, san, explanation)
+        val san = board.copy().makeMove(best.move, recordHistory = true)
+        val explanation = MoveExplainer.explain(board, best.move, san, whitePovCp)
+        return BestMoveResult(best.move, whitePovCp, san, explanation)
     }
 
     fun evaluateWhitePov(board: ChessBoard): Int {
@@ -146,28 +215,6 @@ object ChessEngine {
             }
         }
         return score
-    }
-
-    private fun negamax(board: ChessBoard, depth: Int, alpha: Int, beta: Int, ply: Int): Int {
-        val moves = board.legalMoves()
-        if (moves.isEmpty()) {
-            return if (board.isKingInCheck(board.turn)) -MATE_SCORE + ply else 0
-        }
-        if (depth <= 0) {
-            return quiescence(board, alpha, beta, qDepth = 2)
-        }
-
-        var a = alpha
-        var best = -INF
-        for (move in orderMoves(board, moves)) {
-            val child = board.copy()
-            child.makeMove(move, recordHistory = false)
-            val score = -negamax(child, depth - 1, -beta, -a, ply + 1)
-            if (score > best) best = score
-            if (score > a) a = score
-            if (a >= beta) break
-        }
-        return best
     }
 
     private fun quiescence(board: ChessBoard, alpha: Int, beta: Int, qDepth: Int): Int {

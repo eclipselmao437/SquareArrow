@@ -25,3 +25,19 @@ Native Kotlin Android overlay (`com.squarearrow`) that draws PC-style chess arro
    - `KEY_ALIAS` — `squarearrow`
    - `KEY_PASSWORD` — your key password
 5. Push to `main`. GitHub Actions runs **G1 → G2 → G8** and publishes the signed APK under **Releases**.
+
+## Drawing techniques and Google Play
+
+Android only lets an overlay receive touches that land on the overlay's **own window**. To read a bare tap or hold on top of Chess.com the overlay would need an Accessibility Service, and Google Play only allows that for tools built to help people with disabilities (automation tools and assistants are explicitly not eligible). SquareArrow therefore never uses one, and keeps touches passing through to Chess.com while you play.
+
+| Technique | How it works over Chess.com |
+|---|---|
+| **1. Pill hold** | Hold the pill with one finger, draw with another. Works any time. |
+| **2. Double-tap and drag** | Tap the pill once to turn **Draw Mode** on, then double-tap a square and drag. |
+| **3. Tap and hold** | In Draw Mode, hold a square until the ring fills and you feel a buzz, then drag. |
+
+- Turn both board techniques off to get a plain one-finger drag in Draw Mode.
+- Draw Mode switches itself off after 12 seconds without a touch, so it can never block your moves.
+- The pill tells you what to do while Draw Mode is on (`HOLD / 2-TAP`, `HOLD+DRAG`, `2-TAP+DRAG` or `DRAG`).
+- CI runs the G1 and G2 gates on every push to `fix/**` branches; only `main` publishes a release.
+
