@@ -18,13 +18,13 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.squarearrow.overlay.OverlayService
 import com.squarearrow.settings.AppSettings
-import com.squarearrow.settings.ArrowColorPreset
 import com.squarearrow.settings.BoardThemePreset
 import com.squarearrow.settings.DiagnosticLog
 import com.squarearrow.settings.SettingsStore
 import com.squarearrow.startup.AutoStartStateMachine
 import com.squarearrow.startup.StartupInput
 import com.squarearrow.startup.StartupStep
+import com.squarearrow.ui.ArrowStyleControlsBinder
 import com.squarearrow.ui.BuiltInBoardView
 import com.squarearrow.ui.PlayTabController
 import java.util.Locale
@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var settingsStore: SettingsStore
     private lateinit var playController: PlayTabController
+    private lateinit var arrowStyleBinder: ArrowStyleControlsBinder
 
     private lateinit var statusText: TextView
     private lateinit var bannerText: TextView
@@ -74,6 +75,16 @@ class MainActivity : AppCompatActivity() {
 
         settingsStore = SettingsStore(this)
         playController = PlayTabController(this).also { it.bind() }
+        arrowStyleBinder = ArrowStyleControlsBinder(
+            activity = this,
+            settingsStore = settingsStore,
+            onStyleChanged = { style, notifyOverlay ->
+                playController.playableBoard.userArrowStyle = style
+                if (notifyOverlay) {
+                    notifyOverlaySettingsChanged()
+                }
+            },
+        ).also { it.bind() }
         bindViews()
         setupBottomNav()
         setupOverlayControls()
@@ -246,22 +257,8 @@ class MainActivity : AppCompatActivity() {
             findViewById<Button>(id).setOnClickListener {
                 settingsStore.update { it.copy(boardThemeKey = preset.key) }
                 playController.playableBoard.boardTheme = preset
+                arrowStyleBinder.updateThemePreview(preset)
                 updateThemeHighlights(preset)
-            }
-        }
-
-        val colorButtons = listOf(
-            R.id.colorAmberBtn to ArrowColorPreset.AMBER,
-            R.id.colorEmeraldBtn to ArrowColorPreset.EMERALD,
-            R.id.colorCyanBtn to ArrowColorPreset.CYAN,
-            R.id.colorCrimsonBtn to ArrowColorPreset.CRIMSON,
-        )
-        for ((id, preset) in colorButtons) {
-            findViewById<Button>(id).setOnClickListener {
-                settingsStore.update { it.copy(arrowColorKey = preset.key) }
-                playController.playableBoard.userArrowColor = preset
-                updateColorHighlights(preset)
-                notifyOverlaySettingsChanged()
             }
         }
 
@@ -279,7 +276,7 @@ class MainActivity : AppCompatActivity() {
         playController.playableBoard.doubleTapDragEnabled = settings.doubleTapDragEnabled
         playController.playableBoard.longPressBoardEnabled = settings.longPressBoardEnabled
         playController.playableBoard.longPressDelayMs = settings.longPressDelayMs
-        playController.playableBoard.userArrowColor = settings.arrowColorPreset
+        playController.playableBoard.userArrowStyle = settings.arrowStyle
         playController.playableBoard.boardTheme = settings.boardThemePreset
 
         val progress = ((settings.longPressDelayMs - AppSettings.MIN_LONG_PRESS_MS) / HOLD_STEP_MS)
@@ -287,7 +284,7 @@ class MainActivity : AppCompatActivity() {
         holdDelaySeekBar.progress = progress
         holdDelayValueText.text = formatDelay(settings.longPressDelayMs)
         updateThemeHighlights(settings.boardThemePreset)
-        updateColorHighlights(settings.arrowColorPreset)
+        arrowStyleBinder.sync(settings)
         updateServiceButtons()
     }
 
@@ -411,18 +408,6 @@ class MainActivity : AppCompatActivity() {
             R.id.themeWalnutBtn to BoardThemePreset.WALNUT,
             R.id.themeCyberBtn to BoardThemePreset.CYBER,
             R.id.themeObsidianBtn to BoardThemePreset.OBSIDIAN,
-        )
-        for ((id, preset) in map) {
-            findViewById<Button>(id).alpha = if (preset == selected) 1.0f else 0.55f
-        }
-    }
-
-    private fun updateColorHighlights(selected: ArrowColorPreset) {
-        val map = listOf(
-            R.id.colorAmberBtn to ArrowColorPreset.AMBER,
-            R.id.colorEmeraldBtn to ArrowColorPreset.EMERALD,
-            R.id.colorCyanBtn to ArrowColorPreset.CYAN,
-            R.id.colorCrimsonBtn to ArrowColorPreset.CRIMSON,
         )
         for ((id, preset) in map) {
             findViewById<Button>(id).alpha = if (preset == selected) 1.0f else 0.55f

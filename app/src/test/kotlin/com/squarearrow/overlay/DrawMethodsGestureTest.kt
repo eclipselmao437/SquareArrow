@@ -168,24 +168,17 @@ class DrawMethodsGestureTest {
         assertEquals(listOf(Arrow(e2, e4)), state.arrowSet.arrows)
     }
 
-    // ---- Never block the board -----------------------------------------------------------
+    // ---- Persistent Draw Mode ------------------------------------------------------------
 
     @Test
-    fun drawModeSwitchesItselfOffAfterTwelveIdleSeconds() {
+    fun drawModeStaysActiveIndefinitelyWhenLeftIdle() {
         var state = drawMode(DrawMethods())
-        state = step(state, GestureEvent.WatchdogTick(GestureStateMachine.LOCK_IDLE_TIMEOUT_MS - 1))
+        state = step(state, GestureEvent.WatchdogTick(15_000L))
+        assertTrue(state.isDrawLocked)
         assertTrue(state.canvasTouchable)
-        state = step(state, GestureEvent.WatchdogTick(GestureStateMachine.LOCK_IDLE_TIMEOUT_MS))
-        assertFalse(state.canvasTouchable)
-    }
-
-    @Test
-    fun activityInDrawModeRestartsTheIdleClock() {
-        val methods = DrawMethods(doubleTapDrag = false, longPressDrag = false)
-        var state = drawMode(methods)
-        state = step(state, GestureEvent.CanvasDown(e2, 10_000L), GestureEvent.CanvasUp(e4, 10_100L))
-        state = step(state, GestureEvent.WatchdogTick(12_500L))
-        assertTrue("Clock restarts after the arrow", state.canvasTouchable)
+        state = step(state, GestureEvent.WatchdogTick(300_000L))
+        assertTrue("Draw Mode must stay on until user toggles it off", state.isDrawLocked)
+        assertTrue(state.canvasTouchable)
     }
 
     @Test

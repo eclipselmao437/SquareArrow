@@ -73,6 +73,27 @@ class SettingsStore(context: Context) {
                 settings.longPressDelayMs.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS),
             )
             .putString(AppSettings.KEY_ARROW_COLOR_KEY, settings.arrowColorKey)
+            .putInt(
+                AppSettings.KEY_ARROW_WIDTH_PERCENT,
+                settings.arrowWidthPercent.coerceIn(
+                    AppSettings.MIN_ARROW_WIDTH_PERCENT,
+                    AppSettings.MAX_ARROW_WIDTH_PERCENT,
+                ),
+            )
+            .putInt(
+                AppSettings.KEY_ARROW_OPACITY_PERCENT,
+                settings.arrowOpacityPercent.coerceIn(
+                    AppSettings.MIN_ARROW_OPACITY_PERCENT,
+                    AppSettings.MAX_ARROW_OPACITY_PERCENT,
+                ),
+            )
+            .putInt(
+                AppSettings.KEY_ARROW_HEAD_SIZE_PERCENT,
+                settings.arrowHeadSizePercent.coerceIn(
+                    AppSettings.MIN_ARROW_HEAD_SIZE_PERCENT,
+                    AppSettings.MAX_ARROW_HEAD_SIZE_PERCENT,
+                ),
+            )
             .putString(AppSettings.KEY_BOARD_THEME_KEY, settings.boardThemeKey)
             .apply()
     }

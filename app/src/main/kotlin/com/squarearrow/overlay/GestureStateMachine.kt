@@ -60,7 +60,8 @@ sealed interface GesturePhase {
     ) : GesturePhase
 
     /**
-     * Draw Mode: the canvas catches touches over the board. Toggled by quick-tapping the pill.
+     * Draw Mode: the canvas catches touches over the board. Toggled by quick-tapping the pill
+     * and stays active until the user taps the pill again (or screen turns off / rotates).
      * [lastTapSquare] / [lastTapUpMs] remember a finished tap so a second tap can start a
      * double-tap-and-drag arrow.
      */
@@ -137,11 +138,9 @@ data class GestureState(
 }
 
 /**
- * Pure, deterministic state machine ensuring the board can never stay blocked unexpectedly.
+ * Pure, deterministic state machine for floating pill hold and persistent Draw Mode.
  */
 object GestureStateMachine {
-    /** Draw Mode switches itself off after this long without a touch, so the board is never stuck. */
-    const val LOCK_IDLE_TIMEOUT_MS: Long = 12_000L
     const val DOUBLE_TAP_WINDOW_MS: Long = 340L
 
     fun reduce(state: GestureState, event: GestureEvent): GestureState = when (event) {
@@ -156,7 +155,7 @@ object GestureStateMachine {
         is GestureEvent.HoldElapsed -> CanvasGestures.onHoldElapsed(state, event.nowMs)
         is GestureEvent.OutsideTouch -> onOutsideTouch(state)
         is GestureEvent.Cancel -> onCancel(state, event.reason)
-        is GestureEvent.WatchdogTick -> onWatchdogTick(state, event.nowMs)
+        is GestureEvent.WatchdogTick -> state
     }
 
     private fun onPillDown(state: GestureState, nowMs: Long): GestureState {
@@ -197,15 +196,6 @@ object GestureStateMachine {
     private fun onCancel(state: GestureState, reason: CancelReason): GestureState {
         val clearedArrows = if (reason == CancelReason.ROTATION) state.arrowSet.clear() else state.arrowSet
         return state.copy(phase = GesturePhase.Idle, arrowSet = clearedArrows, lastCommittedArrow = null)
-    }
-
-    private fun onWatchdogTick(state: GestureState, nowMs: Long): GestureState {
-        val phase = state.phase as? GesturePhase.DrawLocked ?: return state
-        return if (nowMs - phase.lockedAtMs >= LOCK_IDLE_TIMEOUT_MS) {
-            onCancel(state, CancelReason.WATCHDOG_TIMEOUT)
-        } else {
-            state
-        }
     }
 }
 

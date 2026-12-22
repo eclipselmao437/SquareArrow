@@ -4,9 +4,7 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
@@ -14,21 +12,13 @@ import android.view.animation.LinearInterpolator
 import com.squarearrow.model.Arrow
 import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
-import com.squarearrow.settings.ArrowColorPreset
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
-
-private data class ArrowMetrics(
-    val headLength: Float,
-    val headHalfWidth: Float,
-    val shadowOffset: Float,
-)
+import com.squarearrow.settings.ArrowStyle
+import com.squarearrow.ui.ArrowRenderer
 
 /**
- * Draws smooth, anti-aliased PC-style chess arrows (including L-shaped knight arrows)
- * with a soft shadow. Performs zero drawing work when idle.
+ * Draws crisp Chess.com-style arrows (including L-shaped knight arrows) over external apps
+ * using the exact same [ArrowRenderer] as the in-app board. Compensates for any OEM status-bar
+ * or display-cutout window offset via [getLocationOnScreen] so arrows align pixel-for-pixel.
  */
 class ArrowCanvasView(
     context: Context,
@@ -38,64 +28,28 @@ class ArrowCanvasView(
     private var geometry: BoardGeometry? = null
     private var arrows: List<Arrow> = emptyList()
     private var previewArrow: Arrow? = null
-    private var baseColor: Int = ArrowColorPreset.AMBER.argb
+    private var arrowStyle: ArrowStyle = ArrowStyle()
 
-    private val shaftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = baseColor
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = baseColor
-        style = Paint.Style.FILL
-    }
-
-    private val shadowShaftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(95, 0, 0, 0)
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    private val shadowHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(95, 0, 0, 0)
-        style = Paint.Style.FILL
-    }
-
+    private val renderer = ArrowRenderer()
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-
-    private val headPath = Path()
-    private val knightPath = Path()
     private val ringRect = RectF()
+    private val windowLoc = IntArray(2)
 
-    private var metrics = ArrowMetrics(headLength = 0f, headHalfWidth = 0f, shadowOffset = 0f)
     private var ringSquare: Square? = null
     private var ringProgress = 0f
     private var ringAnimator: ValueAnimator? = null
 
-    fun setArrowColor(preset: ArrowColorPreset) {
-        baseColor = preset.argb
-        shaftPaint.color = baseColor
-        headPaint.color = baseColor
+    fun setArrowStyle(style: ArrowStyle) {
+        arrowStyle = style
         invalidate()
     }
 
     fun updateBoardGeometry(newGeometry: BoardGeometry) {
         geometry = newGeometry
-        val strokeWidth = (newGeometry.cellSize * 0.22f).coerceAtLeast(6f)
-        shaftPaint.strokeWidth = strokeWidth
-        shadowShaftPaint.strokeWidth = strokeWidth * 1.15f
         ringPaint.strokeWidth = (newGeometry.cellSize * 0.07f).coerceAtLeast(4f)
-        metrics = ArrowMetrics(
-            headLength = newGeometry.cellSize * 0.42f,
-            headHalfWidth = newGeometry.cellSize * 0.28f,
-            shadowOffset = (newGeometry.cellSize * 0.04f).coerceAtLeast(2f),
-        )
         invalidate()
     }
 
@@ -140,11 +94,20 @@ class ArrowCanvasView(
 
     override fun onDraw(canvas: Canvas) {
         val geom = geometry ?: return
+        val (offsetX, offsetY) = computeAlignmentCompensation(geom)
+        val needTranslate = offsetX != 0f || offsetY != 0f
+        if (needTranslate) {
+            canvas.save()
+            canvas.translate(offsetX, offsetY)
+        }
         for (arrow in arrows) {
             drawArrow(canvas, geom, arrow, isPreview = false)
         }
         previewArrow?.let { drawArrow(canvas, geom, it, isPreview = true) }
         drawHoldRing(canvas, geom)
+        if (needTranslate) {
+            canvas.restore()
+        }
     }
 
     private fun drawHoldRing(canvas: Canvas, geom: BoardGeometry) {
@@ -152,7 +115,7 @@ class ArrowCanvasView(
         val (cx, cy) = geom.squareCenterLocal(square)
         val radius = geom.cellSize * 0.42f
         ringRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-        ringPaint.color = baseColor
+        ringPaint.color = arrowStyle.colorPreset.argb
         ringPaint.alpha = RING_ALPHA
         canvas.drawArc(ringRect, RING_START_ANGLE, 360f * ringProgress, false, ringPaint)
     }
@@ -163,118 +126,49 @@ class ArrowCanvasView(
         arrow: Arrow,
         isPreview: Boolean,
     ) {
-        val alphaScale = if (isPreview) 0.72f else 1.0f
-        shaftPaint.color = baseColor
-        headPaint.color = baseColor
-        shaftPaint.alpha = (220 * alphaScale).toInt()
-        headPaint.alpha = (232 * alphaScale).toInt()
-        shadowShaftPaint.alpha = (85 * alphaScale).toInt()
-        shadowHeadPaint.alpha = (85 * alphaScale).toInt()
-
+        val alphaMultiplier = if (isPreview) PREVIEW_ALPHA_SCALE else 1.0f
         val start = geom.squareCenterLocal(arrow.from)
         val end = geom.squareCenterLocal(arrow.to)
-
         val elbow = arrow.knightElbowSquare()
         if (elbow != null) {
-            drawKnightArrow(canvas, start, geom.squareCenterLocal(elbow), end, metrics)
+            renderer.drawKnight(
+                canvas = canvas,
+                start = start,
+                elbow = geom.squareCenterLocal(elbow),
+                end = end,
+                cellSize = geom.cellSize,
+                style = arrowStyle,
+                alphaMultiplier = alphaMultiplier,
+            )
         } else {
-            drawStraightArrow(canvas, start, end, metrics)
+            renderer.drawStraight(
+                canvas = canvas,
+                start = start,
+                end = end,
+                cellSize = geom.cellSize,
+                style = arrowStyle,
+                alphaMultiplier = alphaMultiplier,
+            )
         }
     }
 
-    private fun drawStraightArrow(
-        canvas: Canvas,
-        start: Pair<Float, Float>,
-        end: Pair<Float, Float>,
-        metrics: ArrowMetrics,
-    ) {
-        val dx = end.first - start.first
-        val dy = end.second - start.second
-        val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (dist <= 1f) return
-
-        val ux = dx / dist
-        val uy = dy / dist
-        val shaftEndX = end.first - ux * (metrics.headLength * 0.72f)
-        val shaftEndY = end.second - uy * (metrics.headLength * 0.72f)
-        val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
-        val off = metrics.shadowOffset
-
-        canvas.drawLine(
-            start.first + off,
-            start.second + off,
-            shaftEndX + off,
-            shaftEndY + off,
-            shadowShaftPaint,
-        )
-        drawArrowHead(canvas, (end.first + off) to (end.second + off), angle, metrics, shadowHeadPaint)
-
-        canvas.drawLine(start.first, start.second, shaftEndX, shaftEndY, shaftPaint)
-        drawArrowHead(canvas, end, angle, metrics, headPaint)
-    }
-
-    private fun drawKnightArrow(
-        canvas: Canvas,
-        start: Pair<Float, Float>,
-        elbow: Pair<Float, Float>,
-        end: Pair<Float, Float>,
-        metrics: ArrowMetrics,
-    ) {
-        val dx = end.first - elbow.first
-        val dy = end.second - elbow.second
-        val legDist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        if (legDist <= 1f) return
-
-        val ux = dx / legDist
-        val uy = dy / legDist
-        val shaftEndX = end.first - ux * (metrics.headLength * 0.72f)
-        val shaftEndY = end.second - uy * (metrics.headLength * 0.72f)
-        val angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
-        val off = metrics.shadowOffset
-
-        knightPath.reset()
-        knightPath.moveTo(start.first + off, start.second + off)
-        knightPath.lineTo(elbow.first + off, elbow.second + off)
-        knightPath.lineTo(shaftEndX + off, shaftEndY + off)
-        canvas.drawPath(knightPath, shadowShaftPaint)
-        drawArrowHead(canvas, (end.first + off) to (end.second + off), angle, metrics, shadowHeadPaint)
-
-        knightPath.reset()
-        knightPath.moveTo(start.first, start.second)
-        knightPath.lineTo(elbow.first, elbow.second)
-        knightPath.lineTo(shaftEndX, shaftEndY)
-        canvas.drawPath(knightPath, shaftPaint)
-        drawArrowHead(canvas, end, angle, metrics, headPaint)
-    }
-
-    private fun drawArrowHead(
-        canvas: Canvas,
-        tip: Pair<Float, Float>,
-        angleRad: Float,
-        metrics: ArrowMetrics,
-        paint: Paint,
-    ) {
-        val cosA = cos(angleRad.toDouble()).toFloat()
-        val sinA = sin(angleRad.toDouble()).toFloat()
-        val baseX = tip.first - cosA * metrics.headLength
-        val baseY = tip.second - sinA * metrics.headLength
-        val leftX = baseX - sinA * metrics.headHalfWidth
-        val leftY = baseY + cosA * metrics.headHalfWidth
-        val rightX = baseX + sinA * metrics.headHalfWidth
-        val rightY = baseY - cosA * metrics.headHalfWidth
-
-        headPath.reset()
-        headPath.moveTo(tip.first, tip.second)
-        headPath.lineTo(leftX, leftY)
-        headPath.lineTo(rightX, rightY)
-        headPath.close()
-        canvas.drawPath(headPath, paint)
+    /**
+     * If the OS shifted this overlay window due to status bar or display cutout constraints,
+     * returns the exact delta needed to keep drawing and touch mapping locked to [geom].
+     */
+    private fun computeAlignmentCompensation(geom: BoardGeometry): Pair<Float, Float> {
+        if (!isAttachedToWindow) return 0f to 0f
+        getLocationOnScreen(windowLoc)
+        val dx = geom.left - windowLoc[0].toFloat()
+        val dy = geom.top - windowLoc[1].toFloat()
+        return dx to dy
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val geom = geometry ?: return false
-        val square = geom.localPointToSquare(event.x, event.y)
+        val (offsetX, offsetY) = computeAlignmentCompensation(geom)
+        val square = geom.localPointToSquare(event.x - offsetX, event.y - offsetY)
         onCanvasMotion(event.actionMasked, square)
         return true
     }
@@ -282,5 +176,6 @@ class ArrowCanvasView(
     private companion object {
         const val RING_ALPHA = 235
         const val RING_START_ANGLE = -90f
+        const val PREVIEW_ALPHA_SCALE = 0.72f
     }
 }

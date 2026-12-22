@@ -34,7 +34,6 @@ import com.squarearrow.model.BoardGeometry
 import com.squarearrow.model.Square
 import com.squarearrow.settings.DiagnosticLog
 import com.squarearrow.settings.SettingsStore
-import kotlin.math.min
 
 /**
  * Foreground overlay service managing:
@@ -62,16 +61,6 @@ class OverlayService : Service() {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 DiagnosticLog.i(TAG, "Screen off — forcing pass-through")
                 dispatchGesture(GestureEvent.Cancel(CancelReason.SCREEN_OFF, SystemClock.uptimeMillis()))
-            }
-        }
-    }
-
-    // Only runs while the canvas is catching touches, so an idle overlay costs no wake-ups.
-    private val watchdogRunnable = object : Runnable {
-        override fun run() {
-            dispatchGesture(GestureEvent.WatchdogTick(SystemClock.uptimeMillis()))
-            if (gestureState.canvasTouchable) {
-                mainHandler.postDelayed(this, WATCHDOG_INTERVAL_MS)
             }
         }
     }
@@ -126,9 +115,8 @@ class OverlayService : Service() {
             savedPillX = settings.pillX,
             savedPillY = settings.pillY,
         )
-        canvasView?.setArrowColor(settings.arrowColorPreset)
+        canvasView?.setArrowStyle(settings.arrowStyle)
         pillView?.lockHint = gestureState.methods.lockHint
-        mainHandler.removeCallbacks(watchdogRunnable)
         return START_STICKY
     }
 
@@ -153,7 +141,7 @@ class OverlayService : Service() {
             dispatchGesture(GestureEvent.SetTouchToClear(settings.touchToClearEnabled))
             dispatchGesture(GestureEvent.SetMethods(settings.toDrawMethods()))
             pillView?.lockHint = settings.toDrawMethods().lockHint
-            canvasView?.setArrowColor(settings.arrowColorPreset)
+            canvasView?.setArrowStyle(settings.arrowStyle)
             applyBoardBounds(settings.boardLeft, settings.boardTop, settings.boardSize)
             START_STICKY
         }
@@ -183,7 +171,6 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        mainHandler.removeCallbacks(watchdogRunnable)
         mainHandler.removeCallbacks(holdElapsedRunnable)
         dispatchGesture(GestureEvent.Cancel(CancelReason.SERVICE_RESTART, SystemClock.uptimeMillis()))
         calibrationController.dismiss()
@@ -291,6 +278,7 @@ class OverlayService : Service() {
                 gravity = Gravity.TOP or Gravity.START
                 x = resolvedLeft.toInt()
                 y = resolvedTop.toInt()
+                configureFullscreenOverlayInsets(this)
                 alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
                 } else {
@@ -359,6 +347,7 @@ class OverlayService : Service() {
             val clamped = clampPillCoordinates(startX, startY, pillW, pillH)
             x = clamped.first
             y = clamped.second
+            configureFullscreenOverlayInsets(this)
         }
         windowManager.addView(view, params)
         view.lockHint = gestureState.methods.lockHint
@@ -455,10 +444,6 @@ class OverlayService : Service() {
         if (prev.isDrawLocked != next.isDrawLocked) {
             pillView?.drawLocked = next.isDrawLocked
         }
-        if (!prev.canvasTouchable && next.canvasTouchable) {
-            mainHandler.removeCallbacks(watchdogRunnable)
-            mainHandler.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS)
-        }
         syncHoldFeedback(prev, next)
         canvasView?.render(next.arrowSet.arrows, next.previewArrow)
 
@@ -511,7 +496,6 @@ class OverlayService : Service() {
         private const val TAG = "OverlayService"
         private const val CHANNEL_ID = "squarearrow_overlay_channel"
         private const val NOTIFICATION_ID = 1001
-        private const val WATCHDOG_INTERVAL_MS = 1_000L
 
         const val ACTION_START = "com.squarearrow.action.START"
         const val ACTION_STOP = "com.squarearrow.action.STOP"

@@ -12,6 +12,22 @@ enum class ArrowColorPreset(val key: String, val label: String, val argb: Int) {
     }
 }
 
+data class ArrowStyle(
+    val colorPreset: ArrowColorPreset = ArrowColorPreset.AMBER,
+    val widthPercent: Int = AppSettings.DEFAULT_ARROW_WIDTH_PERCENT,
+    val opacityPercent: Int = AppSettings.DEFAULT_ARROW_OPACITY_PERCENT,
+    val headSizePercent: Int = AppSettings.DEFAULT_ARROW_HEAD_SIZE_PERCENT,
+) {
+    val widthScale: Float
+        get() = widthPercent.coerceIn(AppSettings.MIN_ARROW_WIDTH_PERCENT, AppSettings.MAX_ARROW_WIDTH_PERCENT) / 100f
+
+    val opacityFraction: Float
+        get() = opacityPercent.coerceIn(AppSettings.MIN_ARROW_OPACITY_PERCENT, AppSettings.MAX_ARROW_OPACITY_PERCENT) / 100f
+
+    val headScale: Float
+        get() = headSizePercent.coerceIn(AppSettings.MIN_ARROW_HEAD_SIZE_PERCENT, AppSettings.MAX_ARROW_HEAD_SIZE_PERCENT) / 100f
+}
+
 enum class BoardThemePreset(
     val key: String,
     val label: String,
@@ -75,6 +91,9 @@ data class AppSettings(
     val longPressBoardEnabled: Boolean = true,
     val longPressDelayMs: Int = DEFAULT_LONG_PRESS_MS,
     val arrowColorKey: String = ArrowColorPreset.AMBER.key,
+    val arrowWidthPercent: Int = DEFAULT_ARROW_WIDTH_PERCENT,
+    val arrowOpacityPercent: Int = DEFAULT_ARROW_OPACITY_PERCENT,
+    val arrowHeadSizePercent: Int = DEFAULT_ARROW_HEAD_SIZE_PERCENT,
     val boardThemeKey: String = BoardThemePreset.EMERALD.key,
 ) {
     val hasManualBoard: Boolean
@@ -83,14 +102,34 @@ data class AppSettings(
     val arrowColorPreset: ArrowColorPreset
         get() = ArrowColorPreset.fromKey(arrowColorKey)
 
+    val arrowStyle: ArrowStyle
+        get() = ArrowStyle(
+            colorPreset = arrowColorPreset,
+            widthPercent = arrowWidthPercent,
+            opacityPercent = arrowOpacityPercent,
+            headSizePercent = arrowHeadSizePercent,
+        )
+
     val boardThemePreset: BoardThemePreset
         get() = BoardThemePreset.fromKey(boardThemeKey)
 
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 3
+        const val CURRENT_SCHEMA_VERSION = 4
         const val MIN_LONG_PRESS_MS = 50
         const val MAX_LONG_PRESS_MS = 5000
         const val DEFAULT_LONG_PRESS_MS = 350
+
+        const val MIN_ARROW_WIDTH_PERCENT = 50
+        const val MAX_ARROW_WIDTH_PERCENT = 180
+        const val DEFAULT_ARROW_WIDTH_PERCENT = 100
+
+        const val MIN_ARROW_OPACITY_PERCENT = 30
+        const val MAX_ARROW_OPACITY_PERCENT = 100
+        const val DEFAULT_ARROW_OPACITY_PERCENT = 85
+
+        const val MIN_ARROW_HEAD_SIZE_PERCENT = 60
+        const val MAX_ARROW_HEAD_SIZE_PERCENT = 160
+        const val DEFAULT_ARROW_HEAD_SIZE_PERCENT = 100
 
         const val KEY_SCHEMA_VERSION = "schema_version"
         const val KEY_TOUCH_TO_CLEAR = "touch_to_clear"
@@ -107,6 +146,9 @@ data class AppSettings(
         const val KEY_LONG_PRESS_BOARD_ENABLED = "long_press_board_enabled"
         const val KEY_LONG_PRESS_DELAY_MS = "long_press_delay_ms"
         const val KEY_ARROW_COLOR_KEY = "arrow_color_key"
+        const val KEY_ARROW_WIDTH_PERCENT = "arrow_width_percent"
+        const val KEY_ARROW_OPACITY_PERCENT = "arrow_opacity_percent"
+        const val KEY_ARROW_HEAD_SIZE_PERCENT = "arrow_head_size_percent"
         const val KEY_BOARD_THEME_KEY = "board_theme_key"
     }
 }
@@ -135,6 +177,15 @@ object SettingsMigration {
             ?: AppSettings.DEFAULT_LONG_PRESS_MS
         val delayMs = rawDelay.coerceIn(AppSettings.MIN_LONG_PRESS_MS, AppSettings.MAX_LONG_PRESS_MS)
         val colorKey = ArrowColorPreset.fromKey(raw[AppSettings.KEY_ARROW_COLOR_KEY] as? String).key
+        val widthPct = ((raw[AppSettings.KEY_ARROW_WIDTH_PERCENT] as? Number)?.toInt()
+            ?: AppSettings.DEFAULT_ARROW_WIDTH_PERCENT)
+            .coerceIn(AppSettings.MIN_ARROW_WIDTH_PERCENT, AppSettings.MAX_ARROW_WIDTH_PERCENT)
+        val opacityPct = ((raw[AppSettings.KEY_ARROW_OPACITY_PERCENT] as? Number)?.toInt()
+            ?: AppSettings.DEFAULT_ARROW_OPACITY_PERCENT)
+            .coerceIn(AppSettings.MIN_ARROW_OPACITY_PERCENT, AppSettings.MAX_ARROW_OPACITY_PERCENT)
+        val headSizePct = ((raw[AppSettings.KEY_ARROW_HEAD_SIZE_PERCENT] as? Number)?.toInt()
+            ?: AppSettings.DEFAULT_ARROW_HEAD_SIZE_PERCENT)
+            .coerceIn(AppSettings.MIN_ARROW_HEAD_SIZE_PERCENT, AppSettings.MAX_ARROW_HEAD_SIZE_PERCENT)
         val themeKey = BoardThemePreset.fromKey(raw[AppSettings.KEY_BOARD_THEME_KEY] as? String).key
 
         val targetVersion = maxOf(version, AppSettings.CURRENT_SCHEMA_VERSION)
@@ -154,6 +205,9 @@ object SettingsMigration {
             longPressBoardEnabled = longPressBoard,
             longPressDelayMs = delayMs,
             arrowColorKey = colorKey,
+            arrowWidthPercent = widthPct,
+            arrowOpacityPercent = opacityPct,
+            arrowHeadSizePercent = headSizePct,
             boardThemeKey = themeKey,
         )
     }
@@ -174,6 +228,9 @@ object SettingsMigration {
         AppSettings.KEY_LONG_PRESS_BOARD_ENABLED to settings.longPressBoardEnabled,
         AppSettings.KEY_LONG_PRESS_DELAY_MS to settings.longPressDelayMs,
         AppSettings.KEY_ARROW_COLOR_KEY to settings.arrowColorKey,
+        AppSettings.KEY_ARROW_WIDTH_PERCENT to settings.arrowWidthPercent,
+        AppSettings.KEY_ARROW_OPACITY_PERCENT to settings.arrowOpacityPercent,
+        AppSettings.KEY_ARROW_HEAD_SIZE_PERCENT to settings.arrowHeadSizePercent,
         AppSettings.KEY_BOARD_THEME_KEY to settings.boardThemeKey,
     )
 }

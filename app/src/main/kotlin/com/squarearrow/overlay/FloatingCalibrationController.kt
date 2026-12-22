@@ -3,6 +3,7 @@ package com.squarearrow.overlay
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -103,6 +104,15 @@ class FloatingCalibrationController(
         val grid = CalibrationGridView(context)
         if (settings.hasManualBoard) {
             grid.setInitialBox(settings.boardLeft, settings.boardTop, settings.boardSize)
+            grid.post {
+                val loc = IntArray(2)
+                grid.getLocationOnScreen(loc)
+                grid.setInitialBox(
+                    settings.boardLeft - loc[0].toFloat(),
+                    settings.boardTop - loc[1].toFloat(),
+                    settings.boardSize,
+                )
+            }
         }
         root.addView(
             grid,
@@ -127,7 +137,9 @@ class FloatingCalibrationController(
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        )
+        ).apply {
+            configureFullscreenOverlayInsets(this)
+        }
         windowManager.addView(root, params)
         overlayView = root
     }
@@ -164,7 +176,7 @@ class FloatingCalibrationController(
             setBackgroundColor(Color.parseColor("#1C2633"))
             setTextColor(Color.parseColor("#F59E0B"))
             setOnClickListener {
-                val screenW = context.resources.displayMetrics.widthPixels.toFloat()
+                val screenW = fullScreenWidth()
                 val (_, curTop, _) = grid.currentBox()
                 grid.setInitialBox(0f, curTop, screenW)
             }
@@ -190,10 +202,16 @@ class FloatingCalibrationController(
             setBackgroundColor(Color.parseColor("#22C55E"))
             setTextColor(Color.parseColor("#07130C"))
             setOnClickListener {
-                val (left, top, size) = grid.currentBox()
-                settingsStore.update { it.copy(boardLeft = left, boardTop = top, boardSize = size) }
-                onBoundsSaved(left, top, size)
-                DiagnosticLog.i("FloatingCalib", "Saved bounds: left=$left top=$top size=$size")
+                val (localLeft, localTop, size) = grid.currentBox()
+                val loc = IntArray(2)
+                grid.getLocationOnScreen(loc)
+                val screenLeft = loc[0].toFloat() + localLeft
+                val screenTop = loc[1].toFloat() + localTop
+                settingsStore.update {
+                    it.copy(boardLeft = screenLeft, boardTop = screenTop, boardSize = size)
+                }
+                onBoundsSaved(screenLeft, screenTop, size)
+                DiagnosticLog.i("FloatingCalib", "Saved screen bounds: left=$screenLeft top=$screenTop size=$size")
                 dismiss()
             }
         }
@@ -204,5 +222,21 @@ class FloatingCalibrationController(
         bar.addView(topRow)
         bar.addView(bottomRow)
         return bar
+    }
+
+    private fun fullScreenWidth(): Float =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.currentWindowMetrics.bounds.width().toFloat()
+        } else {
+            context.resources.displayMetrics.widthPixels.toFloat()
+        }
+}
+
+internal fun configureFullscreenOverlayInsets(params: WindowManager.LayoutParams) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        params.fitInsetsTypes = 0
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     }
 }

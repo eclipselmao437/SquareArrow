@@ -57,8 +57,12 @@
     <string name="method_long_press_desc">In Draw Mode: press and hold a square until the ring fills and you feel a buzz, then drag to draw an arrow.</string>
     <string name="hold_delay_title">Hold Activation Time</string>
     <string name="hold_delay_range">50 ms – 5.0 s</string>
-    <string name="arrow_color_title">Arrow Color</string>
+    <string name="arrow_color_title">Arrow Appearance</string>
+    <string name="arrow_width_label">Arrow Width</string>
+    <string name="arrow_opacity_label">Arrow Opacity</string>
+    <string name="arrow_head_size_label">Arrowhead Size</string>
+    <string name="btn_reset_arrow_style">Reset Defaults</string>
     <string name="board_theme_title">Board Theme &amp; Texture</string>
     <string name="overlay_note_title">Tip for Chess.com &amp; Lichess</string>
-    <string name="overlay_note_body">Android only lets an overlay see touches that land on its own window. Without an Accessibility Service (Google Play does not allow one for an app like this), SquareArrow must let your touches pass through to Chess.com while you play. So: hold the pill and draw with a second finger any time, or tap the pill once to turn Draw Mode on. In Draw Mode the board catches your touches and techniques 2 and 3 work on the live board. Draw Mode switches itself off after 12 seconds of no touches so it never blocks your moves. Turn both board techniques off if you prefer a plain drag in Draw Mode.</string>
+    <string name="overlay_note_body">Android only lets an overlay see touches that land on its own window. Without an Accessibility Service (Google Play does not allow one for an app like this), SquareArrow lets your touches pass through to Chess.com while you play. Hold the pill and draw with a second finger any time, or tap the pill once to turn Draw Mode on. Draw Mode stays active until you tap the pill again to play your move. Turn both board techniques off if you prefer a plain drag in Draw Mode.</string>
 </resources>

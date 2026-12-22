@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
@@ -23,13 +22,10 @@ import com.squarearrow.chess.PieceType
 import com.squarearrow.model.Arrow
 import com.squarearrow.model.ArrowSet
 import com.squarearrow.model.Square
-import com.squarearrow.settings.ArrowColorPreset
+import com.squarearrow.settings.ArrowStyle
 import com.squarearrow.settings.BoardThemePreset
-import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * Interactive textured 8x8 chessboard with:
@@ -53,7 +49,7 @@ class PlayableChessBoardView @JvmOverloads constructor(
     var doubleTapDragEnabled: Boolean = true
     var longPressBoardEnabled: Boolean = true
     var longPressDelayMs: Int = 350
-    var userArrowColor: ArrowColorPreset = ArrowColorPreset.AMBER
+    var userArrowStyle: ArrowStyle = ArrowStyle()
         set(value) {
             field = value
             invalidate()
@@ -133,14 +129,7 @@ class PlayableChessBoardView @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeWidth = 3f
     }
-    private val arrowShaftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    private val arrowHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val headPath = Path()
-    private val knightPath = Path()
+    private val arrowRenderer = ArrowRenderer()
     private val arcRect = RectF()
 
     fun animateLastMove(move: ChessMove) {
@@ -187,13 +176,14 @@ class PlayableChessBoardView @JvmOverloads constructor(
 
         drawSquaresAndHighlights(canvas, cell)
         drawPieces(canvas, cell)
-        bestMoveArrow?.let { drawArrow(canvas, cell, it, Color.argb(230, 34, 197, 94)) }
+        bestMoveArrow?.let {
+            drawArrow(canvas, cell, it, alphaMultiplier = 1f, colorOverride = BEST_MOVE_COLOR)
+        }
         for (a in userArrows.arrows) {
-            drawArrow(canvas, cell, a, userArrowColor.argb)
+            drawArrow(canvas, cell, a, alphaMultiplier = 1f)
         }
         previewArrow?.let {
-            val base = userArrowColor.argb
-            drawArrow(canvas, cell, it, Color.argb(170, Color.red(base), Color.green(base), Color.blue(base)))
+            drawArrow(canvas, cell, it, alphaMultiplier = PREVIEW_ALPHA_SCALE)
         }
         drawHoldIndicators(canvas, cell)
         canvas.drawRect(2f, 2f, width - 2f, height - 2f, borderPaint)
@@ -325,60 +315,38 @@ class PlayableChessBoardView @JvmOverloads constructor(
         }
     }
 
-    private fun drawArrow(canvas: Canvas, cell: Float, arrow: Arrow, color: Int) {
-        arrowShaftPaint.color = color
-        arrowHeadPaint.color = color
-        arrowShaftPaint.strokeWidth = (cell * 0.2f).coerceAtLeast(6f)
-
+    private fun drawArrow(
+        canvas: Canvas,
+        cell: Float,
+        arrow: Arrow,
+        alphaMultiplier: Float,
+        colorOverride: Int? = null,
+    ) {
         val start = squareCenter(arrow.from, cell)
         val end = squareCenter(arrow.to, cell)
-        val headLen = cell * 0.4f
-        val headHalfW = cell * 0.26f
         val elbow = arrow.knightElbowSquare()
-
         if (elbow != null) {
-            val elbowPt = squareCenter(elbow, cell)
-            val dx = end.first - elbowPt.first
-            val dy = end.second - elbowPt.second
-            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-            if (dist <= 1f) return
-            val shaftEndX = end.first - (dx / dist) * (headLen * 0.7f)
-            val shaftEndY = end.second - (dy / dist) * (headLen * 0.7f)
-            knightPath.reset()
-            knightPath.moveTo(start.first, start.second)
-            knightPath.lineTo(elbowPt.first, elbowPt.second)
-            knightPath.lineTo(shaftEndX, shaftEndY)
-            canvas.drawPath(knightPath, arrowShaftPaint)
-            drawHead(canvas, end, atan2(dy.toDouble(), dx.toDouble()).toFloat(), headLen, headHalfW)
+            arrowRenderer.drawKnight(
+                canvas = canvas,
+                start = start,
+                elbow = squareCenter(elbow, cell),
+                end = end,
+                cellSize = cell,
+                style = userArrowStyle,
+                alphaMultiplier = alphaMultiplier,
+                colorOverride = colorOverride,
+            )
         } else {
-            val dx = end.first - start.first
-            val dy = end.second - start.second
-            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-            if (dist <= 1f) return
-            val shaftEndX = end.first - (dx / dist) * (headLen * 0.7f)
-            val shaftEndY = end.second - (dy / dist) * (headLen * 0.7f)
-            canvas.drawLine(start.first, start.second, shaftEndX, shaftEndY, arrowShaftPaint)
-            drawHead(canvas, end, atan2(dy.toDouble(), dx.toDouble()).toFloat(), headLen, headHalfW)
+            arrowRenderer.drawStraight(
+                canvas = canvas,
+                start = start,
+                end = end,
+                cellSize = cell,
+                style = userArrowStyle,
+                alphaMultiplier = alphaMultiplier,
+                colorOverride = colorOverride,
+            )
         }
-    }
-
-    private fun drawHead(
-        canvas: Canvas,
-        tip: Pair<Float, Float>,
-        angle: Float,
-        headLen: Float,
-        headHalfW: Float,
-    ) {
-        val cosA = cos(angle.toDouble()).toFloat()
-        val sinA = sin(angle.toDouble()).toFloat()
-        val baseX = tip.first - cosA * headLen
-        val baseY = tip.second - sinA * headLen
-        headPath.reset()
-        headPath.moveTo(tip.first, tip.second)
-        headPath.lineTo(baseX - sinA * headHalfW, baseY + cosA * headHalfW)
-        headPath.lineTo(baseX + sinA * headHalfW, baseY - cosA * headHalfW)
-        headPath.close()
-        canvas.drawPath(headPath, arrowHeadPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -521,6 +489,8 @@ class PlayableChessBoardView @JvmOverloads constructor(
     companion object {
         private const val DOUBLE_TAP_WINDOW_MS = 340L
         private const val MOVE_SLOP_PX = 28.0
+        private const val PREVIEW_ALPHA_SCALE = 0.72f
+        private val BEST_MOVE_COLOR = Color.argb(230, 34, 197, 94)
         private val PIECE_GLYPHS = mapOf(
             PieceType.KING to "\u265A",
             PieceType.QUEEN to "\u265B",
