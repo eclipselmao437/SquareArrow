@@ -110,6 +110,40 @@ jobs:
           path: failure-report.md
           if-no-files-found: ignore
 
+  g3-test-apk:
+    name: G3 Test APK (branch only, no release)
+    needs: [g2-unit]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/') || github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.13
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.13'
+          cache-provider: basic
+
+      - name: Build debug APK
+        run: gradle :app:assembleDebug --stacktrace
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk "SquareArrow-test-${GITHUB_RUN_NUMBER}.apk"
+
+      - name: Upload test APK (a plain file, not a release)
+        uses: actions/upload-artifact@v7
+        with:
+          path: SquareArrow-test-${{ github.run_number }}.apk
+          archive: false
+          retention-days: 14
+
   g8-release:
     name: G8 Sign, Verify & Publish Release
     needs: [g2-unit]
